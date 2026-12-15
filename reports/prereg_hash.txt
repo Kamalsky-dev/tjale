@@ -3,3 +3,4 @@ PREREGISTRATION.md sha256 fd9a7ac93a7452873984f7762a6bc9b9ae0edc3791542b3fae8da0
 PREREGISTRATION.md sha256 31cd5477ce65f085521efeb35ca838c34f7fabd7ea450b07792cde02c8a59914 amended A2 2026-12-15T14:26:21Z (B2' defined before any B2' fit)
 PREREGISTRATION.md sha256 739f99a4feda184b8eaac20f5bc6bf95812f885623aec335491f7c66d8f60c83 amended A3 2026-12-15T14:46:13Z (before any north_malmbanan series was read)
 PREREGISTRATION.md sha256 d8c196b930dd9e101705c3f277c355a8263be89ce3ba029d53c422bca1ba0e78 amended A4 2026-12-15T15:51:08Z (before any detector was run)
+PREREGISTRATION.md sha256 eb30bfb587373b7f6e8e69c82951e5692fab7c69805a1148d35df4e51a7b0ff5 amended A5 2026-12-15T16:11:58Z (before any H5 score was computed)

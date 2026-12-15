@@ -195,3 +195,33 @@ presumed-stable points. It qualifies if it has at least 3 such points.
 - **Reported descriptively:** B1 vs B2; D1 and D4; recall and detection delay against Δv.
 
 *H2* (gap-aware B3) is deferred: B3 has not been built.
+
+**A5 — 2026-12-15, before any H5 score or rank was computed.** Fixes H5 (descriptive).
+
+*Seen before writing:* point counts and densities around the event (13 points within
+100 m, about 410 points/km² there against about 4,000/km² beyond 300 m) and the list of
+E6 segments near it. No time series or velocities were looked at.
+
+*Definitions.*
+- **Event zone:** E6 segments 131–136, the segments whose centres lie within 300 m of the event point (about 600 m of road).
+- **Population:** every corridor segment in west_sweden. Each segment-track needs at least 3 points from the S1 population (coherence ≥ 0.6, within 50 m of the network).
+- **Cut dates:** the 1st of each month from 2022-06 to 2023-09, plus 2023-09-22. Only acquisitions on or before the cut are used. Later cuts, up to 2025-11, are shown as context only.
+- **Score S_v (velocity anomaly):**
+  - Per point, the B1 velocity fitted on data up to the cut.
+  - Per segment-track, the median of those velocities, minus the median over segment-tracks of the same track in the same 5 km block.
+  - Segment score: the maximum over tracks of the absolute value.
+- **Score S_r (recent departure):**
+  - Per point, B1 fitted on data up to (cut − 182 days). Per segment-track, the median residual series, with σ = 1.4826 × MAD of its training residuals.
+  - Score: |mean z| over acquisitions in the last 182 days before the cut (at least 3 needed).
+  - Segment score: the maximum over tracks. Cuts from 2022-12 on.
+- **Reported for each score and cut:**
+  - the percentile rank (100 = highest score) of the best-ranked event-zone segment, and the median rank over the event zone
+  - whether the best-ranked one is in the top 1% and top 5%
+
+*Stated biases:*
+- **Survivorship:** scatterers on destroyed ground are missing from the 2025 processing.
+- **Look-ahead:** point selection and referencing used data up to 2025.
+- **Max over tracks** favours segments seen by more tracks.
+- **Best of 6 segments** favours the event zone: under no signal, its expected percentile is about 86, not 50.
+
+This is a case study of one event, not a statistical test.
