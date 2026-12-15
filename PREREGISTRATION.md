@@ -150,3 +150,48 @@ Sensitivity check for S1′ only; the primary S1′ test and its decision rule a
   - Centre: about 67.835° N, 20.185° E, taken from the map, not from EGMS data.
 - **Why:** LKAB's underground mining causes large, non-linear subsidence near Kiruna town. It is not seasonal and could dominate the errors of every model.
 - **Reporting:** descriptive only. If it disagrees with the primary S1′ verdict, both are reported and the primary verdict stands.
+
+**A4 — 2026-12-15, before any detector was run on EGMS data.** This fixes the H1 details
+left open above and defines the detection benchmark.
+
+*Unit.* A **segment-track**: one 100 m chainage segment as seen by one EGMS track. Its
+series is the median, at each acquisition, of the baseline residuals of its
+presumed-stable points. It qualifies if it has at least 3 such points.
+
+*Presumed stable* uses EGMS attributes only, not our model results:
+- temporal coherence ≥ 0.7, and
+- |mean velocity − median velocity of the same track within the same 5 km block| ≤ 2 mm/yr, and
+- |EGMS acceleration| ≤ 2 mm/yr², and
+- for north_malmbanan, at least 3 km from the Kirunavaara mine (as in A3).
+
+*Baseline fit and monitoring.*
+- Baselines are fitted per point on acquisitions before **2024-01-01** (training).
+- Detectors monitor acquisitions from 2024-01-01 on.
+- The scale σ of each segment-track is 1.4826 × MAD of its training residual series, and z = residual / σ.
+
+*Detectors.*
+- **D1:** alarm when |z| ≥ h at two consecutive acquisitions with the same sign.
+- **D2:** two-sided CUSUM on z with k = 0.5, alarm when either side ≥ h, then reset to 0.
+- **D4:** D2 applied to the segment-track's residual series minus the median series of the other segment-tracks of the same track whose centres are 300–1,500 m away (at least 3 needed). σ is recomputed on this differenced series.
+
+*Injections.*
+- Into each qualifying segment-track, a copy gets a line-of-sight velocity change Δv starting at t₀: s(t) = Δv · (t − t₀) for t ≥ t₀, and 0 before.
+- t₀ is drawn uniformly (seed 0) among monitoring acquisitions that leave at least 180 days of series after them.
+- Δv ∈ {5, 10, 20, 40} mm/yr. **Δv = 10 mm/yr is the primary setting.**
+- Because baselines are fitted before 2024 only, an injection adds exactly s(t) to the residual series.
+
+*Metrics.*
+- **Recall:** the share of injected copies with an alarm at or after t₀.
+- **False alarms:** alarms on the uninjected series, with resets, during monitoring. They are counted per 100 km-yr: alarms ÷ (number of segment-tracks × 0.1 km × monitoring years) × 100. km counts each track separately.
+- The threshold h is set separately for each baseline and detector so that recall = 0.8 at Δv = 10 mm/yr. If one cannot reach 0.8, both use the larger recall that both can reach, and this is reported.
+
+*H1 test.*
+- Primary comparison: **B1 vs B2′** (A2), detector D2, in **each region**.
+- Statistic: FA(B1) − FA(B2′), with thresholds recalibrated inside each of 2,000 paired resamples of 5 km blocks.
+- **Decision:**
+  - "B2′ better" if the 95% CI lies above 0 in both regions.
+  - "B1 better" if it lies below 0 in both.
+  - Otherwise "mixed / no difference".
+- **Reported descriptively:** B1 vs B2; D1 and D4; recall and detection delay against Δv.
+
+*H2* (gap-aware B3) is deferred: B3 has not been built.
