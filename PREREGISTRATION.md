@@ -1,0 +1,152 @@
+# Pre-registration
+
+Written 2026-12-15, **before** any baseline, detector or evaluation result was computed on
+EGMS data. Its SHA-256 is recorded in `reports/prereg_hash.txt` at the time of writing, and
+the file is committed before the first result is published. Later changes go in the
+amendment log at the end, with dates and reasons. Negative and null results are reported.
+
+What had been seen before writing: the data audit only (`reports/audit_west_sweden_2020-2025_L2B.md`):
+acquisition dates, gaps, revisit, point counts and the tile mean velocities on the map.
+No model had been fitted.
+
+## Data actually available
+
+- EGMS Calibrated (L2B), **latest release only** (labelled 2020–2025; acquisitions
+  2021-03 → 2025-11). Read from the EGMS Explorer's map endpoints because the archive
+  download is broken (see README). 6 tracks (3 ascending, 3 descending) over West Sweden.
+- Points within 50 m of the OSM road/rail network, plus within 1 km of the Stenungsund
+  E6 landslide (23 Sep 2023).
+- Weather: SMHI daily mean air temperature (stations 81040, 82230, 71510), daily
+  precipitation (81040, 81140, 81210).
+
+## Common definitions
+
+- **Population P:** points within 50 m of the corridor network (the screening target),
+  with `temporal_coherence ≥ 0.6`. Sensitivity: coherence ≥ 0.5 and ≥ 0.7.
+- **Time:** t in years since 2021-01-01. Displacement in mm along the line of sight (LOS).
+- **Covariates per acquisition date**, averaged over the available stations of each kind:
+  - `T7`: mean daily air temperature over the 7 days ending on the acquisition date (°C).
+  - `F`: √ADDF, accumulated freezing degree-days since 1 August (√(°C·day)).
+  - `P30`: precipitation summed over the 30 days ending on the acquisition date (mm).
+  Covariates are standardised with the training-period mean and standard deviation.
+- **Spatial blocks:** 5 km × 5 km squares on the SWEREF99 TM grid (EPSG:3006).
+  Sensitivity: 2.5 km and 10 km. Every resample keeps whole blocks, with all tracks inside.
+- **Bootstrap:** 2,000 resamples of blocks with replacement. Percentile 95% CI.
+
+## Baselines (fitted per point by ordinary least squares)
+
+- **B0:** d = a + v·t
+- **B1:** d = a + v·t + c·cos 2πt + s·sin 2πt
+- **B2:** d = a + v·t + β₁·T7 + β₂·F + β₃·P30
+- **B3 (gap-aware, later):** B2 + one offset per winter gap. Specified before it is fitted.
+
+## S1 — secondary check: out-of-sample fit of the baselines
+
+S1 answers "which baseline describes the next season better, given the weather that
+happened". It does **not** replace H1, which is about false alarms.
+
+- **Train:** acquisitions before 2025-01-01. **Test:** acquisitions in 2025.
+- **Metric:** per point, the mean absolute error (MAE, mm) of the test-period prediction.
+  Both the test series and the prediction are referenced to the last training acquisition
+  (each point's own value there), so only the change after training is scored.
+- **Statistic:** ΔMAE(B1−B2) per point, averaged within each block, then averaged over
+  blocks.
+- **Decision rule:**
+  - B2 is better if the 95% block-bootstrap CI of the mean ΔMAE lies above 0.
+  - B1 is better if the CI lies below 0.
+  - Otherwise there is no detectable difference.
+  - Any difference whose point estimate is smaller than **0.1 mm** is called negligible,
+    whatever the CI.
+- **Also reported, with the same rule, as context:** ΔMAE(B0−B1); breakdowns by kind
+  (road/rail) and by orbit direction; and the sensitivity settings above. Breakdowns are
+  descriptive.
+
+## H1 — false alarms on stable points (primary, unchanged from the plan)
+
+A seasonal baseline driven by degree-days and weather (B2) gives fewer false alarms on
+stable points than a pure sinusoid (B1), at equal recall.
+
+- **Metric:** false alarms per 100 km-yr at recall 0.8, from synthetic injections into
+  presumed-stable real series. The injection design and the detector are those of the
+  plan (§7.4, D2 CUSUM).
+- **Rule:** paired spatial-block bootstrap. B2 wins if the 95% CI of the difference
+  (B1 − B2) lies above 0.
+- **Not set yet** (to be fixed in an amendment before evaluation): the exact definition of
+  "presumed stable" and the injection magnitudes.
+
+## H2 — gap-aware detection (unchanged)
+
+Share of false alarms within ±1 acquisition of a winter-gap boundary, B3 vs B2, same test
+as H1.
+
+## H3′ — cross-track agreement (substitute for H3 while only one release is available)
+
+Segment alerts from one track agree with alerts from another overlapping track of the same
+orbit direction more often than chance.
+
+- **Metric:** share of alerted 100 m segments that are also alerted on the other track.
+- **Rule:** permutation test, shuffling alerts among segments of the same corridor kind
+  (1,000 permutations). One-sided p < 0.05.
+- The original H3 (persistence across releases) is deferred until two releases are
+  available.
+
+## H4′ — forecast within the release (substitute for H4)
+
+- Train before 2025-01-01, verify on 2025. Linear + seasonal (B1, B2) vs. learned models.
+- MAE and interval coverage by cluster, with a paired block bootstrap per cluster.
+- This tests forecasting only, not robustness to reprocessing.
+
+## H5 — Stenungsund (descriptive)
+
+- Rank of the E6 failure segment among all segments over time, using data cut at
+  2023-09-22.
+- **Known bias, stated in every result:** the 2025 processing selected scatterers and
+  references using post-slide data. Scatterers destroyed by the slide are probably missing
+  (survivorship), so this is not what an analyst could have seen in 2023.
+- A vintage-honest version needs the 2015–2020 or 2015–2021 release.
+
+## Amendment log
+
+**A1 — 2026-12-15, before any real-data fit.** S1 metric: drop the re-referencing to the
+last training acquisition. Test observations are compared directly with the prediction of
+the model fitted on the training period; its intercept already sets the level.
+*Reason:* the unit test with synthetic series (tests/test_baselines.py) showed that a
+single-acquisition reference adds that acquisition's noise to every test error. With
+0.5 mm noise this reversed the ranking for 10% of points whose true answer was known.
+Nothing else changes. The original text is kept above and is superseded on this point.
+
+**A2 — 2026-12-15, after the S1 result, before B2′ was fitted to any data.** New baseline B2′.
+This replaces B2 in H1's primary comparison.
+
+*Disclosure.* Motivated by the S1 result on West Sweden:
+- B2 beat B1 by only 0.015 mm, a negligible difference.
+- In an exploratory split, B2 was slightly worse than B1 among the 10% most seasonal points.
+
+B2 forces displacement to move in step with the weather. A sinusoid can absorb a phase lag, but cannot use this year's weather. B2′ keeps the sinusoid and adds year-specific weather **anomalies**.
+
+*Definition.*
+
+- **B2′:** d = a + v·t + c·cos 2πt + s·sin 2πt + β₁·ΔT7 + β₂·ΔT30 + β₃·ΔP30
+- `T30`: mean daily air temperature over the 30 days ending on the acquisition date (at least 15 days present). `T7` and `P30` are as before.
+- ΔX = X − clim_X(day of year).
+  - clim_X: least-squares fit of a mean plus 3 annual harmonics to the station-averaged daily X over 2010-01-01 – 2020-12-31.
+  - That period is before the EGMS data, so there is no overlap with any training or test acquisition.
+- The two temperature windows (7 and 30 days) stand in for a lagged response. No lag is fitted or selected from the data.
+- Anomalies are standardised with the training-period mean and standard deviation, as before.
+
+*Use.*
+
+- **H1:** the primary comparison is now **B1 vs B2′**, with the same metric and rule. B1 vs B2 is kept as a secondary comparison and reported.
+- **S1 on West Sweden with B2′:** **exploratory only**, because the same data motivated B2′.
+- **S1′ (confirmatory):** the S1 procedure and decision rule unchanged, comparing B1 vs B2′, on region `north_malmbanan`.
+  - Its EGMS data had not been fetched or seen when this amendment was written.
+  - Weather: the nearest SMHI stations by the same rule as for West Sweden.
+  - Corridor network: OSM, same classes.
+
+**A3 — 2026-12-15, while the north_malmbanan series were downloading, before any were read.**
+Sensitivity check for S1′ only; the primary S1′ test and its decision rule are unchanged.
+
+- **What:** repeat S1′ excluding points within 3 km of the Kirunavaara mine.
+  - Centre: about 67.835° N, 20.185° E, taken from the map, not from EGMS data.
+- **Why:** LKAB's underground mining causes large, non-linear subsidence near Kiruna town. It is not seasonal and could dominate the errors of every model.
+- **Reporting:** descriptive only. If it disagrees with the primary S1′ verdict, both are reported and the primary verdict stands.
