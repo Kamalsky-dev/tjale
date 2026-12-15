@@ -22,7 +22,7 @@ anomalous their ground motion is in the [European Ground Motion Service](https:/
 | Pre-registration of hypotheses and decision rules | written (`PREREGISTRATION.md`, hash log in `reports/prereg_hash.txt`) |
 | QC thresholds sensitivity table, gap-aware baseline B3 | planned (next) |
 | Synthetic-anomaly benchmark and detectors D1 (robust z), D2 (CUSUM), D4 (neighbour-differenced CUSUM) on 100 m segment-tracks | built and run on both regions (`reports/h1_detection_2020-2025.md`); H1: no difference between weather and sinusoid baselines |
-| Stenungsund 2023 retrospective | planned |
+| Stenungsund 2023 retrospective (pseudo-vintage, descriptive) | done (`reports/h5_stenungsund.md`) |
 | Release-to-release analysis | planned |
 | Docker, API, map | planned |
 
@@ -32,6 +32,28 @@ In September 2023 a quick-clay landslide destroyed part of the E6 at Stenungsund
 on that stretch is visible in EGMS before the failure. The data covers millions of points, and
 nothing ranks them for an engineer. Tjäle tries to do that ranking, and to measure honestly how
 well it works.
+
+## Results so far
+
+All hypotheses and decision rules are in [PREREGISTRATION.md](PREREGISTRATION.md). Each
+amendment was hashed before the analysis it governs ([reports/prereg_hash.txt](reports/prereg_hash.txt)).
+
+- **Seasonal baselines (S1, S1′).** A plain annual sinusoid predicts held-out 2025 data as
+  well as weather-driven models. On Malmbanan the weather-anomaly model was worse by 0.18 mm
+  (confirmatory). The weather signal on corridor scatterers is below the noise (about 3.5 mm).
+  [West Sweden](reports/s1_baselines_west_sweden_2020-2025.md),
+  [Malmbanan](reports/s1_baselines_north_malmbanan_2020-2025.md).
+- **False alarms (H1).** At equal recall, weather baselines give no fewer false alarms
+  than the sinusoid in either region. At recall 0.8 for a 10 mm/yr velocity change, the
+  detectors raise about 80–100 false alarms per 100 track-km-yr in West Sweden and 10–15 at
+  Kiruna. Their median delay is 7–12 months. [Report](reports/h1_detection_2020-2025.md).
+- **Stenungsund (H5, descriptive).** An E6 segment next to the 2023 slide ranks in the top
+  0.2% of 1,857 corridor segments by velocity anomaly from mid-2022. It is a steady
+  −16 mm/yr LOS anomaly on one track, not an acceleration, and it continues after the failure.
+  Scatterers on the failed ground are missing from this processing.
+  [Report](reports/h5_stenungsund.md).
+
+![Stenungsund case study](reports/figures/h5_stenungsund.png)
 
 ## Things that break naive ML on EGMS (and how Tjäle treats them)
 

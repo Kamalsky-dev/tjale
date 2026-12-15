@@ -257,6 +257,14 @@ def s1_cmd(
     typer.echo(f"Report: {run(region, release, level)}")
 
 
+@app.command("h5")
+def h5_cmd(release: str = typer.Option("2020-2025"), level: str = typer.Option("L2B")) -> None:
+    """Stenungsund E6 case study (amendment A5): ranks over time, figure and report."""
+    from tjale.h5 import run
+
+    typer.echo(f"Report: {run(release, level)}")
+
+
 @app.command("detect")
 def detect_cmd(
     region: list[str] = typer.Option(..., help="Repeat for several regions."),  # noqa: B008
