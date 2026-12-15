@@ -1,0 +1,58 @@
+# EGMS releases ("vintages"). Each release re-processes its full 5-year window from scratch.
+#
+# `published` is when the release became public. It decides what an analyst could have
+# seen on a given day (see tjale.config.releases_public_before). Dates marked `approx: true`
+# are only known to the quarter; confirm them before using them in a claim.
+#
+# `api_name` is the string the EGMS archive API expects in `releases` (hyphenated, per the
+# official copernicus-land/egms-api notebook). Confirm with `tjale egms list releases`.
+
+releases:
+  - api_name: "2015-2020"
+    label: Baseline
+    period: [2015-02-01, 2020-12-31]
+    published: 2022-07-01
+    approx: true          # "summer 2022" (EGU 2023 production-status abstract)
+    status: archived      # available on request via the CLMS helpdesk
+
+  - api_name: "2015-2021"
+    label: First update
+    period: [2015-02-01, 2021-12-31]
+    published: 2023-02-15
+    approx: true          # "first quarter of 2023"
+    status: archived
+
+  - api_name: "2018-2022"
+    label: Second update
+    period: [2018-01-01, 2022-12-31]
+    published: 2023-10-25 # EEA catalogue publication date for the L2b dataset
+    approx: false
+    status: archived
+
+  - api_name: "2019-2023"
+    label: Third update
+    period: [2019-01-01, 2023-12-31]
+    published: 2024-10-29 # CLMS news, 29.10.2024
+    approx: false
+    status: explorer
+
+  - api_name: "2020-2024"
+    label: Fourth update
+    period: [2020-01-01, 2024-12-31]
+    published: 2026-04-29 # CLMS news; same day as the public egms-api notebook. Confirm.
+    approx: false
+    status: explorer
+
+  # Seen in the EGMS Explorer on 2026-12-15: the default layer is "EGMS-ORTHO-U-2025-release",
+  # with per-track attributions labelled "2020-2025". But an Ortho Vertical point at
+  # Stenungsund plotted 2021-04-14 .. 2025-10. Check the archive's /releases for the API name
+  # and the real period once the archive works again.
+  # Viewer catalogue (egms-datasets.json) holds this release only, no older ones.
+  # Sampled series: L2B D21-066 point 2021-03-01..2025-03-28 (154 dates);
+  # L3 vertical cell 2021-04-08..2025-11-13 (189 dates). Nov-Mar has no dates.
+  - api_name: "2020-2025"  # unverified; label from the Explorer
+    label: Fifth update ("2025 release")
+    period: [2021-01-01, 2025-12-31]  # unverified, see note above
+    published: null       # out by 2026-12-15; exact date unknown
+    approx: true
+    status: explorer

@@ -1,0 +1,29 @@
+# Areas of interest. Bounding boxes are [min_lon, min_lat, max_lon, max_lat] in WGS84.
+# Metric work (buffers, lengths, chainage) uses SWEREF99 TM (EPSG:3006).
+
+metric_crs: "EPSG:3006"
+
+regions:
+  west_sweden:
+    description: >
+      Göta älv valley (E45 and the Norge/Vänerbanan railway around Lilla Edet and Lödöse)
+      and the E6 / Bohusbanan around Stenungsund. Quick-clay landscape.
+    bbox: [11.70, 57.95, 12.35, 58.30]
+    phase: 1
+
+  north_malmbanan:
+    description: Malmbanan railway and E10 around Kiruna. Seasonal frost, mining subsidence.
+    bbox: [19.80, 67.70, 20.70, 68.00]
+    phase: 2
+
+events:
+  stenungsund_e6_2023:
+    description: Quick-clay landslide at the Stenungsund interchange on the E6 (about 400 x 600 m).
+    time: "2023-09-23T01:40:00+02:00"
+    lon: 11.87889
+    lat: 58.05861
+    focus_radius_m: 3000
+    region: west_sweden
+    sources:
+      - https://en.wikipedia.org/wiki/2023_Stenungsund_landslide
+      - https://shk.se/engelska/the-swedish-accident-investigation-authority/search-investigation/other-incidents/2023-12-05-a-large-landslide-on-the-e6-road-outside-stenungsund-vastra-gotalands-county

@@ -1,0 +1,30 @@
+egms:
+  api_base: "https://egms.land.copernicus.eu/insar-api/archive"
+  # Path to the CLMS API service key (JSON). Overridden by the EGMS_TOKEN_FILE env var.
+  # Keep it OUTSIDE the repository.
+  token_file: "~/.config/tjale/egms_token.json"
+  levels: ["L2B"]            # Calibrated (GNSS-anchored LOS)
+  releases: ["2019-2023", "2020-2024"]
+
+network:
+  source: osm               # phase 1: OpenStreetMap via Overpass; Trafikverket NVDB later
+  overpass_urls:            # tried in order; public servers are often busy
+    - "https://overpass-api.de/api/interpreter"
+    - "https://overpass.kumi.systems/api/interpreter"
+  rail: ["rail"]                              # railway=*
+  road: ["motorway", "trunk", "primary"]      # highway=*
+  exclude_rail_service: ["yard", "siding", "spur", "crossover"]
+
+meteo:
+  source: smhi              # station observations; ERA5-Land grid later
+  params: [2, 5, 8]         # daily mean temperature, daily precipitation, snow depth
+  stations_per_param: 3     # nearest to the region centre with full coverage
+  cover_from: 2015-01-01
+  cover_to: 2025-06-01
+  frost_season_start_month: 8
+  thaw_season_start_month: 1
+  max_fill_days: 3
+
+audit:
+  gap_min_days: 30          # a break in acquisitions longer than this counts as a gap
+  corridor_buffers_m: [20, 50]
