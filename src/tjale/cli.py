@@ -257,6 +257,18 @@ def s1_cmd(
     typer.echo(f"Report: {run(region, release, level)}")
 
 
+@app.command("detect")
+def detect_cmd(
+    region: list[str] = typer.Option(..., help="Repeat for several regions."),  # noqa: B008
+    release: str = typer.Option("2020-2025"),
+    level: str = typer.Option("L2B"),
+) -> None:
+    """Pre-registered detector benchmark and H1 (amendment A4)."""
+    from tjale.h1 import run
+
+    typer.echo(f"Report: {run(region, release, level)}")
+
+
 # --------------------------------------------------------------------------- segments
 
 

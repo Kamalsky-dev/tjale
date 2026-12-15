@@ -21,7 +21,7 @@ anomalous their ground motion is in the [European Ground Motion Service](https:/
 | Seasonal baselines B0 (linear), B1 (+ sinusoid), B2 (+ SMHI weather), B2′ (sinusoid + weather anomalies vs. 2010–2020 climatology), per point | built; held-out checks run (`reports/s1_baselines_*.md`): West Sweden S1 (B2 vs B1 negligible) and confirmatory S1′ on Malmbanan (sinusoid beats B2′ by 0.18 mm) |
 | Pre-registration of hypotheses and decision rules | written (`PREREGISTRATION.md`, hash log in `reports/prereg_hash.txt`) |
 | QC thresholds sensitivity table, gap-aware baseline B3 | planned (next) |
-| Synthetic-anomaly evaluation, detectors | planned |
+| Synthetic-anomaly benchmark and detectors D1 (robust z), D2 (CUSUM), D4 (neighbour-differenced CUSUM) on 100 m segment-tracks | built and run on both regions (`reports/h1_detection_2020-2025.md`); H1: no difference between weather and sinusoid baselines |
 | Stenungsund 2023 retrospective | planned |
 | Release-to-release analysis | planned |
 | Docker, API, map | planned |

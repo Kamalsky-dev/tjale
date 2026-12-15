@@ -174,6 +174,33 @@ def covariate_matrix(
     return arr
 
 
+def standardised_covariates(
+    cov: pl.DataFrame, dates: list[date], train: np.ndarray, columns: tuple[str, ...]
+) -> np.ndarray:
+    """Covariates on ``dates``, standardised with the training-period mean and SD."""
+    C = covariate_matrix(cov, dates, columns)
+    mu, sd = C[train].mean(axis=0), C[train].std(axis=0)
+    return (C - mu) / np.where(sd > 0, sd, 1.0)
+
+
+MODEL_COVARIATES = {"B2": COVARIATES, "B2p": ANOMALIES}
+
+
+def residuals(pm: ProductMatrix, cov: pl.DataFrame | None, model: str, split: date) -> np.ndarray:
+    """Observed minus fitted (points × dates), the model fitted on dates before ``split``."""
+    t = years_since_t0(pm.dates)
+    train = np.array([d < split for d in pm.dates])
+    C = None
+    if model in MODEL_COVARIATES:
+        if cov is None:
+            raise ValueError(f"{model} needs weather covariates")
+        C = standardised_covariates(cov, pm.dates, train, MODEL_COVARIATES[model])
+    X = design(model, t, C)
+    M = ~np.isnan(pm.Y)
+    beta = fit_masked(X, pm.Y, M & train[None, :])
+    return pm.Y - beta @ X.T
+
+
 # --------------------------------------------------------------------------- S1
 
 
@@ -190,12 +217,8 @@ def s1_scores(
     test = ~train
     if train.sum() < 10 or test.sum() < 3:
         raise ValueError(f"{pm.product_id}: not enough train/test dates")
-    def standardised(columns: tuple[str, ...]) -> np.ndarray:
-        C = covariate_matrix(cov, pm.dates, columns)
-        mu, sd = C[train].mean(axis=0), C[train].std(axis=0)
-        return (C - mu) / np.where(sd > 0, sd, 1.0)
-
-    covs = {"B2": standardised(COVARIATES), "B2p": standardised(ANOMALIES)}
+    covs = {m: standardised_covariates(cov, pm.dates, train, cols)
+            for m, cols in MODEL_COVARIATES.items()}
 
     M = ~np.isnan(pm.Y)
     out = {"pid": pm.pids, "product_id": [pm.product_id] * len(pm.pids),
