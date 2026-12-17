@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tjäle — EGMS screening along Swedish corridors</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, sans-serif; color: #191919; }
+  #map { position: absolute; inset: 0; }
+  .panel { position: absolute; top: 12px; left: 12px; z-index: 1; max-width: 330px;
+           background: rgba(255,255,255,.95); padding: 12px 14px; border-radius: 6px;
+           box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+  .panel h1 { font-size: 16px; margin: 0 0 4px; }
+  .panel p { margin: 4px 0; color: #444; font-size: 12.5px; }
+  .panel button { margin: 6px 6px 0 0; padding: 4px 10px; border: 1px solid #bbb;
+                  background: #fff; border-radius: 4px; cursor: pointer; }
+  .ramp { height: 10px; margin: 8px 0 2px; border-radius: 2px;
+          background: linear-gradient(to right, #b2182b, #ef8a62, #e8e8e8, #67a9cf, #2166ac); }
+  .ramp-labels { display: flex; justify-content: space-between; font-size: 11px; color: #555; }
+  label { font-size: 12.5px; }
+  .maplibregl-popup-content { font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel">
+  <h1>Tjäle screening layer</h1>
+  <p>100 m corridor segments coloured by line-of-sight velocity anomaly against the
+     surrounding 5 km (EGMS L2B, 2025 release, read via the Explorer; provisional).</p>
+  <div class="ramp"></div>
+  <div class="ramp-labels"><span>−10 mm/yr (away)</span><span>0</span><span>+10</span></div>
+  <p><label><input type="checkbox" id="conf"> only segments confirmed by two tracks</label></p>
+  <button data-go="west_sweden">West Sweden</button>
+  <button data-go="north_malmbanan">Kiruna / Malmbanan</button>
+  <p style="margin-top:8px">A screening aid, not a hazard map. Methods and limits are in
+     the repository README.</p>
+</div>
+<script>
+const REGIONS = {
+  west_sweden: [[11.70, 57.95], [12.35, 58.30]],
+  north_malmbanan: [[19.80, 67.70], [20.70, 68.00]],
+};
+const map = new maplibregl.Map({
+  container: "map",
+  style: {
+    version: 8,
+    sources: { osm: { type: "raster", tileSize: 256,
+      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+      attribution: "© OpenStreetMap contributors" } },
+    layers: [{ id: "osm", type: "raster", source: "osm",
+               paint: { "raster-saturation": -0.9, "raster-opacity": 0.6 } }],
+  },
+  bounds: REGIONS.west_sweden,
+});
+map.addControl(new maplibregl.NavigationControl(), "top-right");
+map.on("load", () => {
+  for (const r of Object.keys(REGIONS)) {
+    map.addSource(r, { type: "geojson", data: `screening_${r}.geojson`,
+      attribution: "EGMS © European Union, Copernicus Land Monitoring Service; " +
+                   "segments derived from OpenStreetMap (ODbL)" });
+    map.addLayer({ id: r, type: "line", source: r,
+      layout: { "line-cap": "round", "line-sort-key": ["get", "pct"] },
+      paint: {
+        "line-width": ["interpolate", ["linear"], ["zoom"], 9, 2, 14, 6],
+        "line-color": ["interpolate", ["linear"], ["get", "s_v"],
+          -10, "#b2182b", -4, "#ef8a62", 0, "#e8e8e8", 4, "#67a9cf", 10, "#2166ac"],
+      } });
+    map.on("click", r, (e) => {
+      const p = e.features[0].properties;
+      new maplibregl.Popup().setLngLat(e.lngLat).setHTML(
+        `<b>${p.segment_id}</b> (${p.kind})<br>` +
+        `velocity anomaly: <b>${Number(p.s_v).toFixed(1)} mm/yr</b> on ${p.best_track}<br>` +
+        `rank: top ${(100 - p.pct).toFixed(1)}% of the region<br>` +
+        `tracks: ${p.n_tracks}; confirmed by two tracks: ${p.confirmed}`).addTo(map);
+    });
+    map.on("mouseenter", r, () => map.getCanvas().style.cursor = "pointer");
+    map.on("mouseleave", r, () => map.getCanvas().style.cursor = "");
+  }
+});
+document.getElementById("conf").addEventListener("change", (e) => {
+  for (const r of Object.keys(REGIONS))
+    map.setFilter(r, e.target.checked ? ["==", ["get", "confirmed"], true] : null);
+});
+document.querySelectorAll("[data-go]").forEach((b) =>
+  b.addEventListener("click", () => map.fitBounds(REGIONS[b.dataset.go], { padding: 30 })));
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+# GPU image for training D5 on a Linux server with an NVIDIA driver and the container toolkit.
+#   docker build -f docker/Dockerfile.gpu -t tjale-gpu .
+#   docker run --gpus all -v $PWD/data:/app/data -v $PWD/reports:/app/reports tjale-gpu \
+#       d5 --region west_sweden --region north_malmbanan
+FROM pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime
+
+WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TJALE_DATA_DIR=/app/data
+COPY pyproject.toml README.md LICENSE ./
+COPY src ./src
+COPY config ./config
+RUN pip install --no-cache-dir -e ".[dl]"  # editable: config/ sits next to the source
+
+ENTRYPOINT ["tjale"]
+CMD ["--help"]

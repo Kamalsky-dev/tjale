@@ -313,6 +313,62 @@ def d5_cmd(
     typer.echo(f"Report: {run(region, release, level)}")
 
 
+@app.command("export")
+def export_cmd(
+    region: list[str] = typer.Option(..., help="Repeat for several regions."),  # noqa: B008
+    release: str = typer.Option("2020-2025"),
+) -> None:
+    """Screening layer per region: GeoParquet (data/processed) and GeoJSON (docs/map)."""
+    from tjale.screening import export
+
+    for r in region:
+        res = export(r, release)
+        typer.echo(f"{r}: {res['n']} segments, {res['confirmed']} confirmed by two "
+                   f"same-direction tracks -> {res['parquet'].name}, {res['geojson'].name}")
+
+
+@app.command("serve")
+def serve_cmd(host: str = "127.0.0.1", port: int = 8000) -> None:
+    """Serve the screening layer over HTTP (needs the api extra)."""
+    import uvicorn
+
+    uvicorn.run("tjale.api:app", host=host, port=port)
+
+
+@app.command("run-all")
+def run_all_cmd(
+    region: list[str] = typer.Option(  # noqa: B008
+        ["west_sweden", "north_malmbanan"], help="Regions to process."),
+    fetch: bool = typer.Option(False, help="Also fetch network, weather and EGMS series "
+                               "(about an hour per region)."),
+    d5: bool = typer.Option(True, help="Train and evaluate D5 (needs the dl extra)."),
+) -> None:
+    """Reproduce every report from the fetched data with one command."""
+    from tjale import h1, h3, h5, s1, screening
+    from tjale.audit_report import run_audit
+
+    for r in region:
+        if fetch:
+            network_fetch(region=r)
+            segments_cmd(region=r, length=100.0, dedup=60.0)
+            meteo_cmd(region=r)
+            explorer_fetch(region=r, buffer=50.0, event_radius=1000.0, index_only=False,
+                           yes=True)
+        typer.echo(f"audit: {run_audit(r, '2020-2025', 'L2B')}")
+        typer.echo(f"S1: {s1.run(r)}")
+    typer.echo(f"H1: {h1.run(region)}")
+    typer.echo(f"look-ahead: {h1.lookahead(region)}")
+    typer.echo(f"H3': {h3.run(region)}")
+    if d5:
+        from tjale.dl.report import run as d5_run
+
+        typer.echo(f"D5: {d5_run(region)}")
+    if "west_sweden" in region:
+        typer.echo(f"H5: {h5.run()}")
+    for r in region:
+        typer.echo(f"export: {screening.export(r)['geojson']}")
+
+
 # --------------------------------------------------------------------------- segments
 
 
