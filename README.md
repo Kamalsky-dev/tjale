@@ -12,19 +12,21 @@ anomalous their ground motion is in the [European Ground Motion Service](https:/
 | Component | Status |
 |---|---|
 | EGMS archive API client (search, download, manifest) | built; tested against a mocked API, not yet the real one (archive login broken since Dec 2026) |
-| Stopgap reader for the EGMS Explorer's map data (latest release, L2B) | built; checked against values the Explorer shows; West Sweden fetched |
+| Stopgap reader for the EGMS Explorer's map data (latest release, L2B) | built; checked against values the Explorer shows; both regions fetched |
 | Ingest: EGMS CSV → point table + long time-series table (Parquet) | built; tested on synthetic files, real schema not yet checked |
-| Corridor network for West Sweden (OpenStreetMap) | built and fetched |
-| Chainage segments: one reference line per corridor (dual carriageways and double track merged), 100 m bins | built; 2,081 segments for West Sweden |
+| Corridor network (OpenStreetMap) and 100 m chainage segments (dual carriageways and double track merged) | built; West Sweden 2,081 segments, Malmbanan/Kiruna fetched |
 | SMHI temperature, precipitation, snow depth; freezing/thawing degree-days | built and fetched (2015–2026) |
-| Data audit: acquisition dates, winter gaps, revisit changes, points per km | built; run on real West Sweden data (2025 release, 165k corridor points, 6 tracks) |
-| Seasonal baselines B0 (linear), B1 (+ sinusoid), B2 (+ SMHI weather), B2′ (sinusoid + weather anomalies vs. 2010–2020 climatology), per point | built; held-out checks run (`reports/s1_baselines_*.md`): West Sweden S1 (B2 vs B1 negligible) and confirmatory S1′ on Malmbanan (sinusoid beats B2′ by 0.18 mm) |
-| Pre-registration of hypotheses and decision rules | written (`PREREGISTRATION.md`, hash log in `reports/prereg_hash.txt`) |
-| QC thresholds sensitivity table, gap-aware baseline B3 | planned (next) |
-| Synthetic-anomaly benchmark and detectors D1 (robust z), D2 (CUSUM), D4 (neighbour-differenced CUSUM) on 100 m segment-tracks | built and run on both regions (`reports/h1_detection_2020-2025.md`); H1: no difference between weather and sinusoid baselines |
-| Stenungsund 2023 retrospective (pseudo-vintage, descriptive) | done (`reports/h5_stenungsund.md`) |
-| Release-to-release analysis | planned |
-| Docker, API, map | planned |
+| Data audit: acquisition dates, winter gaps, revisit changes, points per km | built; run on both regions ([West Sweden](reports/audit_west_sweden_2020-2025_L2B.md), [Kiruna](reports/audit_north_malmbanan_2020-2025_L2B.md)) |
+| Seasonal baselines B0, B1 (+ sinusoid), B2 (+ SMHI weather), B2′ (sinusoid + weather anomalies), per point | built; S1 and confirmatory S1′ run |
+| Pre-registration of hypotheses and decision rules | written, amendments A1–A6 (`PREREGISTRATION.md`, hash log in `reports/prereg_hash.txt`) |
+| Synthetic-change benchmark; detectors D1 (robust z), D2 (CUSUM), D4 (neighbour-differenced CUSUM) | built and run on both regions; H1: weather baselines do not help |
+| **D5: learned detector (PyTorch causal TCN), spatial cross-validation, GPU training** | built and run on both regions; pre-registered verdict: fewer false alarms than D2 |
+| H3′: cross-track agreement of alerts; 2-of-n confirmation rule | built and run on both regions |
+| Stenungsund 2023 retrospective (pseudo-vintage, descriptive) | done |
+| Screening layer (GeoParquet/GeoJSON), read-only FastAPI, MapLibre map (`docs/map`) | built; layer exported for both regions |
+| `tjale run-all`, CI (lint + tests on synthetic data), CPU/GPU Dockerfiles | built; CI runs once the repository is on GitHub; Dockerfiles not yet built or tested |
+| QC thresholds sensitivity table, gap-aware baseline B3 (H2), clustering | planned |
+| Release-to-release analysis (H3), vintage-honest Stenungsund test | planned; needs the EGMS archive |
 
 ## Why
 
@@ -54,11 +56,38 @@ version was hashed before the analysis it governs; the hashes and UTC times are 
   than the sinusoid in either region. At recall 0.8 for a 10 mm/yr velocity change, the
   detectors raise about 80–100 false alarms per 100 track-km-yr in West Sweden and 10–15 at
   Kiruna. Their median delay is 7–12 months. [Report](reports/h1_detection_2020-2025.md).
+- **A learned detector (D5, PyTorch).** A small causal temporal convolutional network (31k
+  parameters) reads each segment-track's residual series acquisition by acquisition. It was
+  trained on the GPU with synthetic changes injected into real stable series, then scored
+  out-of-fold: every 5 km block is scored by a model that never saw it.
+  - **Result:** at the same recall (0.8 for a 10 mm/yr change) it flags far fewer stable
+    segment-tracks than the CUSUM. West Sweden: 4.3 vs 88 per 100 track-km-yr
+    (difference 84, 95% CI 70–96). Kiruna: 1.1 vs 10.5. Pre-registered verdict: D5 better.
+  - **What it costs:** it is less sensitive to small changes (recall 0.39 vs 0.61 at
+    5 mm/yr). It was trained on the kind of change the benchmark injects. Training and
+    test share the 2024–25 period: a model trained on Kiruna and applied to West Sweden
+    gets 23, not 4.
+  [Report](reports/d5_detector_2020-2025.md).
+- **Are the false alarms real motion? (H3′, cross-track agreement.)** No. On ground that
+  two overlapping tracks of the same orbit direction both see, D2 false alarms on one track
+  coincide with alarms on the other no more often than chance: 18% against a shuffled
+  18% in West Sweden, p = 0.50; Kiruna has too few alarms to tell. They are
+  track-specific noise. Velocity anomalies are a different story: 65% of a track's top-5%
+  segments in West Sweden are also top 5%, same sign, on the other track (10× chance).
+  - **As a filter:** requiring two tracks halves the false alarms at the same recall,
+    from 55 to 30 per 100 km of corridor per year in West Sweden (difference 24, 95% CI
+    17–34).
+  - **Look-ahead check:** choosing the stable points from pre-2024 data only leaves D2
+    unchanged (104 vs 103) but raises D1 from 82 to 142.
+  [Cross-track report](reports/h3_cross_track_2020-2025.md),
+  [look-ahead check](reports/h1_lookahead_2020-2025.md).
 - **Stenungsund (H5, descriptive).** An E6 segment next to the 2023 slide ranks in the top
   0.2% of 1,857 corridor segments by velocity anomaly from mid-2022. It is a steady
   −16 mm/yr LOS anomaly on one track, not an acceleration, and it continues after the failure.
   Scatterers on the failed ground are missing from this processing.
   [Report](reports/h5_stenungsund.md).
+
+![D5 against D1 and D2](reports/figures/d5_detector_2020-2025.png)
 
 ![Stenungsund case study](reports/figures/h5_stenungsund.png)
 
@@ -82,7 +111,10 @@ version was hashed before the analysis it governs; the hashes and UTC times are 
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\python -m pip install -e ".[dev]"
+.venv\Scripts\python -m pip install -e ".[dev,api]"
+# D5 needs PyTorch; for an NVIDIA GPU install the CUDA build first, e.g.
+# .venv\Scripts\python -m pip install torch --index-url https://download.pytorch.org/whl/cu128
+.venv\Scripts\python -m pip install -e ".[dl]"
 .venv\Scripts\python -m pytest
 ```
 
@@ -100,9 +132,27 @@ because requests are spaced out and run one at a time.
 .venv\Scripts\tjale audit --region west_sweden --release 2020-2025
 .venv\Scripts\tjale s1 --region west_sweden                 # baseline check S1 / S1'
 # after both regions are fetched:
-.venv\Scripts\tjale detect --region west_sweden --region north_malmbanan   # H1 benchmark
+.venv\Scripts\tjale detect --region west_sweden --region north_malmbanan     # H1 benchmark
+.venv\Scripts\tjale lookahead --region west_sweden --region north_malmbanan  # A6 check
+.venv\Scripts\tjale h3 --region west_sweden --region north_malmbanan         # H3' cross-track
+.venv\Scripts\tjale d5 --region west_sweden --region north_malmbanan         # D5 (PyTorch)
 .venv\Scripts\tjale h5                                      # Stenungsund case study
+.venv\Scripts\tjale export --region west_sweden --region north_malmbanan     # screening layer
 ```
+
+Once the data is fetched, `tjale run-all` runs every step after the fetch (add `--fetch` to
+fetch as well). D5 trains in about 30 s per fold on a laptop RTX 4060 and also runs on a CPU.
+
+### Screening layer, API and map
+
+`tjale export` writes one row per 100 m segment: its velocity anomaly, its rank in the region
+and whether two same-direction tracks confirm it. The rows go to
+`data/processed/screening_<region>_<release>.parquet` and `docs/map/screening_<region>.geojson`.
+
+- `tjale serve` serves the layer at `http://127.0.0.1:8000` (`/segments?bbox=…`,
+  `/segments/{id}`, `/points/{pid}/series`, `/health`; docs at `/docs`).
+- `docker compose -f docker/compose.yaml up` serves the same from a container.
+- Open the map with `python -m http.server --directory docs/map`, or from GitHub Pages.
 
 ### Where the EGMS data comes from (provisional)
 
@@ -147,7 +197,8 @@ given day.
 - EGMS © European Union, Copernicus Land Monitoring Service. API usage follows the official
   [copernicus-land/egms-api](https://github.com/copernicus-land/egms-api) notebook. Data
   currently comes from the EGMS Explorer's map endpoints (see above), not the product files.
-- Road and rail geometry © OpenStreetMap contributors, ODbL.
+- Road and rail geometry © OpenStreetMap contributors, ODbL. The segment geometry in
+  `docs/map/*.geojson` derives from it and is available under the ODbL.
 - Meteorological observations © SMHI (Swedish Meteorological and Hydrological Institute),
   open data. Stations are coastal or outside the region, so inland winters are likely
   underestimated; a gridded product (ERA5-Land) is planned.

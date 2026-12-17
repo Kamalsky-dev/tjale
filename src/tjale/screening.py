@@ -45,7 +45,8 @@ def layer(tab: h3.AlertTable, geo: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
         st.sort(pl.col("s_v_track").abs(), descending=True)
         .group_by("segment_id", maintain_order=True)
         .agg(pl.col("s_v_track").first().alias("s_v"),
-             pl.col("product_id").first().str.replace("explorer_", "").alias("best_track"),
+             pl.col("product_id").first().str.replace("explorer_", "").str.split("-L2B")
+             .list.first().alias("best_track"),
              pl.len().alias("n_tracks"))
     )
     conf = (
