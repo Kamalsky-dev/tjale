@@ -36,7 +36,14 @@ well it works.
 ## Results so far
 
 All hypotheses and decision rules are in [PREREGISTRATION.md](PREREGISTRATION.md). Each
-amendment was hashed before the analysis it governs ([reports/prereg_hash.txt](reports/prereg_hash.txt)).
+version was hashed before the analysis it governs; the hashes and UTC times are in
+[reports/prereg_hash.txt](reports/prereg_hash.txt). What git history can and cannot show:
+
+- **Amendment A4 onwards:** each amendment is its own commit, made before the commit with
+  the results it governs. You can check this with `git log`.
+- **The original document and A1–A3:** hashed before the S1 analyses (see the hash log) but
+  committed together with the S1 results on 15 Dec. For S1 and S1′ the hash log is the
+  only record of the order.
 
 - **Seasonal baselines (S1, S1′).** A plain annual sinusoid predicts held-out 2025 data as
   well as weather-driven models. On Malmbanan the weather-anomaly model was worse by 0.18 mm
@@ -66,7 +73,9 @@ amendment was hashed before the analysis it governs ([reports/prereg_hash.txt](r
 3. **Phase ambiguity.** Phase wraps every λ/2 ≈ 28 mm; jumps of that size are often artefacts.
 4. **Winter gaps.** Snow removes most winter acquisitions in Sweden. Frost heave happens mostly
    inside those gaps.
-5. **Changing sampling.** Revisit went from 6 to 12 days after Sentinel-1B failed (Dec 2021).
+5. **Changing sampling.** Revisit went from 6 to 12 days after Sentinel-1B failed (Dec 2021)
+   and back to 6 days with Sentinel-1C in 2025. At Kiruna, EGMS has acquisitions only from
+   June to October, so it cannot see the frozen season at all.
 6. **RMSE is fit, not accuracy.** EGMS RMSE is the residual against EGMS's own temporal model.
 
 ## Getting started
@@ -77,46 +86,58 @@ python -m venv .venv
 .venv\Scripts\python -m pytest
 ```
 
-### EGMS access
+### Reproduce the results
+
+Every result in `reports/` came from this sequence, run once per region (`west_sweden`,
+`north_malmbanan`). It needs no account. Fetching EGMS series takes about an hour per region,
+because requests are spaced out and run one at a time.
+
+```powershell
+.venv\Scripts\tjale network fetch --region west_sweden      # OSM rail and major roads
+.venv\Scripts\tjale segments --region west_sweden           # reference lines, 100 m segments
+.venv\Scripts\tjale meteo --region west_sweden              # SMHI stations, degree-days
+.venv\Scripts\tjale explorer fetch --region west_sweden --buffer 50 --event-radius 1000 --yes
+.venv\Scripts\tjale audit --region west_sweden --release 2020-2025
+.venv\Scripts\tjale s1 --region west_sweden                 # baseline check S1 / S1'
+# after both regions are fetched:
+.venv\Scripts\tjale detect --region west_sweden --region north_malmbanan   # H1 benchmark
+.venv\Scripts\tjale h5                                      # Stenungsund case study
+```
+
+### Where the EGMS data comes from (provisional)
+
+Since early December 2026 the official EGMS archive download fails for signed-in users: the
+Explorer's session check loops. Until that is fixed, `tjale explorer fetch` reads the
+**latest release only** (labelled 2020–2025) from the endpoints the public Explorer map uses.
+
+It indexes every Calibrated (L2B) point in the region from the map tiles (position and mean
+velocity). It then fetches attributes and full time series for points within 50 m of the
+corridors and 1 km of the Stenungsund slide. The output has the same columns as the
+official CSV files.
+
+These endpoints are undocumented and may change. Requests are spaced, run one at a time
+and are cached. See `src/tjale/io/egms_explorer.py` for the format notes. With only one
+release, the release-to-release analysis waits for the archive.
+
+### Official archive route (once it works again)
 
 1. Create a free account on the [Copernicus Land Monitoring Service](https://land.copernicus.eu)
    and generate a personal **CLMS API token** (a JSON service key).
 2. Save it **outside this repository**, e.g. `%USERPROFILE%\.config\tjale\egms_token.json`, or
    point the `EGMS_TOKEN_FILE` environment variable at it. Never commit it.
-3. Check access and see what a download would cost before fetching anything:
+3. Search first, to see what a download would cost, then download and ingest:
 
 ```powershell
 .venv\Scripts\tjale egms list releases
 .venv\Scripts\tjale egms search --region west_sweden --release 2019-2023
 .venv\Scripts\tjale egms download --region west_sweden --release 2019-2023
-.venv\Scripts\tjale egms ingest --release 2019-2023
-.venv\Scripts\tjale network fetch --region west_sweden
-.venv\Scripts\tjale segments --region west_sweden
-.venv\Scripts\tjale meteo --region west_sweden
-.venv\Scripts\tjale audit --region west_sweden --release 2019-2023
+.venv\Scripts\tjale egms ingest --release 2019-2023 --region west_sweden
 ```
 
-**Without an API token:** sign in to the [EGMS Explorer](https://egms.land.copernicus.eu)
-with EU Login, download the Calibrated products by hand into
-`data\raw\egms\<release>\L2B\` (keep the original file names), then run
-`tjale egms ingest --release <release>` without `--region`. Track metadata is read from the
-file name and the orbit direction from the LOS vector.
-
-**Current data source (provisional).** Since early December 2026 the archive download fails
-for signed-in users (the Explorer's session check loops). Until that is fixed, Tjäle reads
-the **latest release only** (labelled 2020–2025) from the endpoints the public Explorer map
-uses:
-
-```powershell
-.venv\Scripts\tjale explorer fetch --region west_sweden --buffer 50 --event-radius 1000
-```
-
-This indexes every Calibrated (L2B) point in the region from the map tiles (position, mean
-velocity), then fetches attributes and full time series for points within 50 m of the
-corridors and 1 km of the Stenungsund slide. The output has the same columns as the official
-CSV files. These endpoints are undocumented and may change. Requests are spaced, run one at
-a time and are cached. With only one release, the release-to-release analysis waits for the
-archive. See `src/tjale/io/egms_explorer.py` for the format notes.
+Files downloaded by hand from the [EGMS Explorer](https://egms.land.copernicus.eu) can go into
+`data\raw\egms\<release>\L2B\` (keep the original file names); then run
+`tjale egms ingest --release <release>` without `--region`. The archive client is tested
+against a mocked API only.
 
 `tjale releases --before 2023-09-23` lists the releases an analyst could have used on a
 given day.

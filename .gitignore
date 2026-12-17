@@ -1,8 +1,12 @@
 # Data and outputs (large, re-creatable)
 data/
 mlruns/
+models/
 reports/figures/*.png
-reports/audit_*.md
+!reports/figures/h5_stenungsund.png
+!reports/figures/audit_*.png
+!reports/figures/h3_*.png
+!reports/figures/d5_*.png
 
 # Secrets: never commit EGMS/CLMS tokens
 *.jwt
@@ -16,4 +20,3 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .ipynb_checkpoints/
-!reports/figures/h5_stenungsund.png

@@ -67,3 +67,20 @@ Positive differences mean B2′ (weather anomalies) has fewer false alarms.
 |---|---|---|---|---|---|---|---|---|---|
 | FA(B1) − FA(B2), D2 (descriptive) | 0.8 | 10.5 | 10.9 | -0.42 | -6.11 | 3.16 | 23 | 0 | 2610 |
 | FA(D2) − FA(D4), B1 (descriptive; D2 thresholds grid) | 0.8 | 10.6 | 13.9 | -3.25 | -6.68 | 0.4 | 22 | 0 | 2530 |
+
+## Stated limitations
+
+*Added 2026-12-18 without re-running: the numbers above are unchanged. The generator now writes this section too.*
+
+- **Look-ahead in the stable-point filter.** "Presumed stable" (A4) uses EGMS
+  `mean_velocity` and `acceleration`. EGMS computes both over the whole release
+  (2021-2025), including the 2024-25 monitoring window that is scored here. Segments that
+  drift during monitoring are therefore more likely to be dropped, so these false-alarm
+  rates are probably a lower bound for the real network. The filter was pre-registered and
+  is not changed here; amendment A6 adds a sensitivity check that selects stable points
+  from pre-2024 data only.
+- **"False" alarms are not all false.** A ±2 mm/yr filter cannot exclude real slow motion,
+  so some alarms on clean series may be real ground motion. Cross-track agreement (H3′, A6)
+  tests this.
+- **Synthetic changes only.** Recall and delay come from injected linear velocity changes
+  on one track; real precursors may have other shapes.

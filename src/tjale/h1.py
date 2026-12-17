@@ -23,6 +23,22 @@ GRID_NOTE = (
     'repeated; the A4 rule is unchanged.'
 )
 
+LIMITATIONS = """## Stated limitations
+
+- **Look-ahead in the stable-point filter.** "Presumed stable" (A4) uses EGMS
+  `mean_velocity` and `acceleration`. EGMS computes both over the whole release
+  (2021-2025), including the 2024-25 monitoring window that is scored here. Segments that
+  drift during monitoring are therefore more likely to be dropped, so these false-alarm
+  rates are probably a lower bound for the real network. The filter was pre-registered and
+  is not changed here; amendment A6 adds a sensitivity check that selects stable points
+  from pre-2024 data only.
+- **"False" alarms are not all false.** A ±2 mm/yr filter cannot exclude real slow motion,
+  so some alarms on clean series may be real ground motion. Cross-track agreement (H3′, A6)
+  tests this.
+- **Synthetic changes only.** Recall and delay come from injected linear velocity changes
+  on one track; real precursors may have other shapes.
+"""
+
 
 def build_segtracks(region: str, release: str = "2020-2025", level: str = "L2B"
                     ) -> tuple[list[dt.SegTrack], dict[str, int]]:
@@ -179,7 +195,7 @@ def run(regions: list[str], release: str = "2020-2025", level: str = "L2B") -> P
         f"## H1: FA(B1) − FA(B2′), detector D2\n\n**Verdict (A4 rule): {verdict}**\n\n"
         f"{md_table(pl.DataFrame(h1_rows))}\n\n"
         f"Positive differences mean B2′ (weather anomalies) has fewer false alarms.\n\n"
-        + "\n".join(sections),
+        + "\n".join(sections) + "\n" + LIMITATIONS,
         encoding="utf-8",
     )
     return out
