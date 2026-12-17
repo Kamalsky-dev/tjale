@@ -31,9 +31,9 @@ def cut_dates(end: date = date(2025, 11, 1)) -> list[date]:
     return sorted(set(out) | {LAST_PREREG_CUT})
 
 
-def load(release: str = "2020-2025", level: str = "L2B"):
+def load(release: str = "2020-2025", level: str = "L2B", region: str = REGION):
     base = config.data_dir() / "interim" / "egms" / release / level
-    min_lon, min_lat, max_lon, max_lat = config.region(REGION).bbox
+    min_lon, min_lat, max_lon, max_lat = config.region(region).bbox
     pts = pl.read_parquet(base / "points" / "*.parquet").filter(
         pl.col("lon").is_between(min_lon, max_lon) & pl.col("lat").is_between(min_lat, max_lat)
         & (pl.col("temporal_coherence") >= 0.6)
@@ -41,7 +41,7 @@ def load(release: str = "2020-2025", level: str = "L2B"):
     to_m = Transformer.from_crs("EPSG:4326", config.metric_crs(), always_xy=True)
     x, y = to_m.transform(pts["lon"].to_numpy(), pts["lat"].to_numpy())
     pts = pts.with_columns(pl.Series("x", x), pl.Series("y", y))
-    lines = gpd.read_parquet(config.data_dir() / "interim" / "segments" / f"{REGION}_lines.parquet")
+    lines = gpd.read_parquet(config.data_dir() / "interim" / "segments" / f"{region}_lines.parquet")
     gdf = gpd.GeoDataFrame(geometry=gpd.points_from_xy(x, y), crs=config.metric_crs())
     asg = assign_points(gdf.to_crs(lines.crs), lines, buffer_m=50.0, length_m=100.0)
     seg = np.full(pts.height, None, dtype=object)

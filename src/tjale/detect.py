@@ -84,6 +84,13 @@ class SegTrack:
     dates: list[date]
     t0_idx: np.ndarray  # index into the monitoring dates
     R: dict[str, np.ndarray] = field(default_factory=dict)  # model -> (n_seg, n_dates)
+    kinds: list[str] = field(default_factory=list)  # "road" / "rail" per segment-track
+
+    @property
+    def direction(self) -> str:
+        """Orbit direction, "A" or "D", from the EGMS track name in the product id."""
+        name = self.product_id.removeprefix("explorer_")
+        return name[0]
 
     @property
     def mon(self) -> np.ndarray:
@@ -301,6 +308,28 @@ def paired_bootstrap(a: Pooled, b: Pooled, target: float, n_boot: int = 2000, se
     lo, hi = np.nanpercentile(d, [2.5, 97.5])
     return {"ci_low": float(lo), "ci_high": float(hi), "n_blocks": len(blocks),
             "n_failed": int(np.isnan(d).sum())}
+
+
+def fa_bootstrap(p: Pooled, target: float, n_boot: int = 2000, seed: int = 0
+                 ) -> dict[str, float]:
+    """95% CI of the false-alarm rate at recall ``target`` for one arm (block resamples)."""
+    blocks = np.unique(p.block)
+    s = block_sums(p, blocks)
+    rng = np.random.default_rng(seed)
+    draws = rng.integers(0, len(blocks), size=(n_boot, len(blocks)))
+    W = np.stack([np.bincount(d, minlength=len(blocks)) for d in draws]).astype(float)
+    rec = (W @ s["det"]) / (W @ s["n"])[:, None]
+    i = pick_h(rec, target)
+    f = (W @ s["alarms"]) / (W @ s["exp"])[:, None] * 100
+    fa = np.where(i >= 0, f[np.arange(n_boot), np.clip(i, 0, None)], np.nan)
+    lo, hi = np.nanpercentile(fa, [2.5, 97.5])
+    return {"fa_ci_low": float(lo), "fa_ci_high": float(hi)}
+
+
+def first_alarm_only(p: Pooled) -> Pooled:
+    """Count at most one false alarm per series (A6 metric: false-alarmed segment-tracks)."""
+    return Pooled(p.keys, p.block, p.exposure_km_yr, (p.alarms > 0).astype(np.int32),
+                  p.detected, p.delay)
 
 
 def h1_verdict(region_results: list[dict[str, float]]) -> str:

@@ -277,6 +277,42 @@ def detect_cmd(
     typer.echo(f"Report: {run(region, release, level)}")
 
 
+@app.command("lookahead")
+def lookahead_cmd(
+    region: list[str] = typer.Option(..., help="Repeat for several regions."),  # noqa: B008
+    release: str = typer.Option("2020-2025"),
+    level: str = typer.Option("L2B"),
+) -> None:
+    """A6 check: H1 false-alarm rates with stable points chosen from pre-2024 data only."""
+    from tjale.h1 import lookahead
+
+    typer.echo(f"Report: {lookahead(region, release, level)}")
+
+
+@app.command("h3")
+def h3_cmd(
+    region: list[str] = typer.Option(..., help="Repeat for several regions."),  # noqa: B008
+    release: str = typer.Option("2020-2025"),
+    level: str = typer.Option("L2B"),
+) -> None:
+    """H3′ (amendment A6): do alerts on one track agree with an overlapping track?"""
+    from tjale.h3 import run
+
+    typer.echo(f"Report: {run(region, release, level)}")
+
+
+@app.command("d5")
+def d5_cmd(
+    region: list[str] = typer.Option(..., help="Repeat for several regions."),  # noqa: B008
+    release: str = typer.Option("2020-2025"),
+    level: str = typer.Option("L2B"),
+) -> None:
+    """D5 learned detector (PyTorch TCN) against D1/D2 on the A4 benchmark (amendment A6)."""
+    from tjale.dl.report import run
+
+    typer.echo(f"Report: {run(region, release, level)}")
+
+
 # --------------------------------------------------------------------------- segments
 
 

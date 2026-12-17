@@ -12,7 +12,14 @@ from pyproj import Transformer
 
 from tjale import config
 from tjale import detect as dt
-from tjale.baselines import residuals, to_matrix, weather_covariates
+from tjale.baselines import (
+    design,
+    fit_masked,
+    residuals,
+    to_matrix,
+    weather_covariates,
+    years_since_t0,
+)
 from tjale.s1 import EXCLUSIONS
 from tjale.segments import assign_points
 
@@ -40,8 +47,35 @@ LIMITATIONS = """## Stated limitations
 """
 
 
-def build_segtracks(region: str, release: str = "2020-2025", level: str = "L2B"
+def pre_split_motion(points: pl.DataFrame, series: pl.DataFrame) -> pl.DataFrame:
+    """Velocity and acceleration per point from acquisitions before ``dt.SPLIT`` only.
+
+    Amendment A6 look-ahead check: replaces EGMS ``mean_velocity`` (B1 velocity, fitted
+    before 2024) and ``acceleration`` (2q from a + v t + q t² + annual sinusoid, same data).
+    """
+    out = []
+    for product_id in sorted(points["product_id"].unique().to_list()):
+        pids = points.filter(pl.col("product_id") == product_id)["pid"].to_list()
+        pm = to_matrix(series, product_id, pids)
+        t = years_since_t0(pm.dates)
+        M = ~np.isnan(pm.Y) & np.array([d < dt.SPLIT for d in pm.dates])[None, :]
+        b1 = fit_masked(design("B1", t), pm.Y, M)
+        Xq = np.column_stack([np.ones_like(t), t, t**2, np.cos(2 * np.pi * t),
+                              np.sin(2 * np.pi * t)])
+        bq = fit_masked(Xq, pm.Y, M)
+        out.append(pl.DataFrame({"pid": pm.pids, "product_id": product_id,
+                                 "v_pre": b1[:, 1], "acc_pre": 2 * bq[:, 2]}))
+    return pl.concat(out)
+
+
+def build_segtracks(region: str, release: str = "2020-2025", level: str = "L2B",
+                    stable_from: str = "egms", models: tuple[str, ...] = dt.MODELS
                     ) -> tuple[list[dt.SegTrack], dict[str, int]]:
+    """Segment-track residual series of presumed-stable points (A4).
+
+    ``stable_from="egms"`` is the pre-registered A4 filter (EGMS whole-release attributes);
+    ``"pre2024"`` is the A6 look-ahead check (velocity and acceleration from pre-2024 data).
+    """
     base = config.data_dir() / "interim" / "egms" / release / level
     min_lon, min_lat, max_lon, max_lat = config.region(region).bbox
     points = pl.read_parquet(base / "points" / "*.parquet").filter(
@@ -54,9 +88,21 @@ def build_segtracks(region: str, release: str = "2020-2025", level: str = "L2B"
     if region in EXCLUSIONS:
         lon0, lat0, r, _ = EXCLUSIONS[region]
         excl = (*to_m.transform(lon0, lat0), r)
+    series = pl.scan_parquet(base / "series" / "*.parquet").filter(
+        pl.col("product_id").is_in(points["product_id"].unique().to_list())
+    ).collect()
+    if stable_from == "pre2024":
+        motion = pre_split_motion(points, series)
+        points = points.drop("mean_velocity", "acceleration").join(
+            motion.rename({"v_pre": "mean_velocity", "acc_pre": "acceleration"}),
+            on=["pid", "product_id"], how="inner",
+        ).filter(pl.col("mean_velocity").is_not_nan() & pl.col("acceleration").is_not_nan())
+    elif stable_from != "egms":
+        raise ValueError(f"stable_from: {stable_from}")
     stable = dt.presumed_stable(points, excl)
 
     lines = gpd.read_parquet(config.data_dir() / "interim" / "segments" / f"{region}_lines.parquet")
+    kind_of = dict(zip(lines["line_id"], lines["kind"], strict=True))
     gdf = gpd.GeoDataFrame(geometry=gpd.points_from_xy(stable["x"], stable["y"]),
                            crs=config.metric_crs())
     asg = assign_points(gdf.to_crs(lines.crs), lines, buffer_m=50.0, length_m=100.0)
@@ -69,9 +115,6 @@ def build_segtracks(region: str, release: str = "2020-2025", level: str = "L2B"
     meteo = config.data_dir() / "interim" / "meteo"
     cov = weather_covariates(pl.read_parquet(meteo / f"{region}_daily.parquet"),
                              pl.read_parquet(meteo / f"{region}_degree_days.parquet"))
-    series = pl.scan_parquet(base / "series" / "*.parquet").filter(
-        pl.col("product_id").is_in(stable["product_id"].unique().to_list())
-    ).collect()
 
     tracks = []
     for product_id in sorted(stable["product_id"].unique().to_list()):
@@ -90,8 +133,9 @@ def build_segtracks(region: str, release: str = "2020-2025", level: str = "L2B"
             y=np.array([ys[groups[k]].mean() for k in keys]),
             dates=pm.dates,
             t0_idx=dt.draw_t0(pm.dates, len(keys), np.random.default_rng(0)),
+            kinds=[kind_of[k.rsplit("/", 1)[0]] for k in keys],
         )
-        for model in dt.MODELS:
+        for model in models:
             st.R[model] = dt.median_series(residuals(pm, cov, model, dt.SPLIT), groups, keys)
         tracks.append(st)
         print(f"  {product_id}: {len(sp)} stable points -> {len(keys)} segment-tracks", flush=True)
@@ -146,6 +190,45 @@ def md_table(df: pl.DataFrame) -> str:
         lines.append("| " + " | ".join(f"{v:.3g}" if isinstance(v, float) else str(v)
                                        for v in r) + " |")
     return "\n".join(lines)
+
+
+def lookahead(regions: list[str], release: str = "2020-2025", level: str = "L2B") -> Path:
+    """A6 look-ahead check: the A4 stable filter from EGMS whole-release attributes vs. the
+    same thresholds applied to velocity and acceleration fitted before 2024 only."""
+    rows = []
+    for region in regions:
+        for source in ("egms", "pre2024"):
+            print(f"{region}: stable points from {source}", flush=True)
+            tracks, info = build_segtracks(region, release, level, stable_from=source,
+                                           models=("B1",))
+            for det in ("D1", "D2"):
+                p = pool(tracks, "B1", det)
+                op = dt.operating_point(p, dt.H_GRID[det], dt.RECALL)
+                ci = dt.fa_bootstrap(p, dt.RECALL)
+                rows.append({
+                    "region": region, "stable filter": source, "detector": det,
+                    "stable points": info["stable"], "segment-tracks": len(p.keys),
+                    "fa_100km_yr": op["fa_100km_yr"], **ci, "h": op["h"],
+                    "recall_dv5": op["recall_dv5"], "median_delay_days": op["median_delay_days"],
+                })
+    out = config.repo_root() / "reports" / f"h1_lookahead_{release}.md"
+    out.write_text(
+        f"# Look-ahead check for the H1 benchmark — EGMS {level} {release}\n\n"
+        f"Generated {datetime.now():%Y-%m-%d %H:%M}. Pre-registered as a descriptive check in "
+        f"PREREGISTRATION.md amendment A6.\n\n"
+        f"The A4 filter selects presumed-stable points from EGMS `mean_velocity` and "
+        f"`acceleration`, which EGMS estimates over the whole release, including the 2024-25 "
+        f"monitoring period. `pre2024` applies the same thresholds to a B1 velocity and a "
+        f"quadratic acceleration fitted to acquisitions before 2024 only. Coherence (≥ 0.7) "
+        f"is still EGMS's whole-release value in both.\n\n"
+        f"Baseline B1; operating point recall {dt.RECALL} at Δv = {dt.DV_PRIMARY:g} mm/yr; "
+        f"false alarms per 100 track-km-yr (A4 count); 95% CI from 2,000 resamples of 5 km "
+        f"blocks with the threshold recalibrated in each. The two filters select different "
+        f"series, so the rows are not paired.\n\n"
+        f"{md_table(pl.DataFrame(rows))}\n",
+        encoding="utf-8",
+    )
+    return out
 
 
 def run(regions: list[str], release: str = "2020-2025", level: str = "L2B") -> Path:

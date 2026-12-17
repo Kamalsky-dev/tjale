@@ -225,3 +225,113 @@ E6 segments near it. No time series or velocities were looked at.
 - **Best of 6 segments** favours the event zone: under no signal, its expected percentile is about 86, not 50.
 
 This is a case study of one event, not a statistical test.
+
+**A6 — 2026-12-18, before any H3′ alert comparison, any D5 model or the pre-2024 filter
+was computed on EGMS data.** Fixes the open details of H3′ and adds a learned detector (D5)
+and a look-ahead check for H1.
+
+*Seen before writing:*
+- the H1 (A4) and H5 (A5) results;
+- how many segments are covered by more than one track of the same orbit direction: in
+  west_sweden, 1,580 of 1,780 ascending and 1,619 of 1,774 descending segment-direction
+  combinations have 2–3 tracks.
+
+No alerts or velocities were compared across tracks, and no D5 output exists.
+
+*Part 1 — H3′ (cross-track agreement), primary.*
+- **Alerts:** on the A4 benchmark series (presumed stable, B1, uninjected), a segment-track
+  is alerted if D2 raises any alarm during monitoring at the region's A4 operating threshold
+  (recall 0.8 at Δv = 10 mm/yr).
+- **Pairs:** ordered pairs of qualifying segment-tracks on the same 100 m segment, from
+  different tracks with the same orbit direction.
+- **Statistic:** the share of alerted segment-tracks whose partner is also alerted, over
+  all ordered pairs.
+- **Null:** alerts are shuffled among the paired segment-tracks of the same track and
+  corridor kind (road/rail), 1,000 permutations, seed 0. One-sided p.
+- **Rule:**
+  - "supported" if p < 0.05 in both regions;
+  - "not supported" if p ≥ 0.05 in both;
+  - otherwise "mixed".
+- **Sensitivity:** the same test, shuffling within track × kind × 5 km block.
+- **Context:** pairs of opposite orbit direction, no sign.
+- **How to read it, fixed now:**
+  - Agreement above chance means some H1 "false alarms" are signal that two acquisition
+    geometries share: real motion on ground called stable, or a shared artefact.
+  - Agreement at chance means they are track-specific noise.
+
+*Part 2 — H3′ secondary and descriptive.*
+- **S_v alerts:**
+  - Population: all corridor segment-tracks (S1 population, at least 3 points).
+  - Velocity anomaly S_v as in A5, on the whole release.
+  - Alert: the top 5% of |S_v| within each track.
+  - Agreement also needs the same sign on both tracks.
+  - Same test and strata as Part 1; Spearman correlation of S_v across same-direction pairs.
+- **Confirmation rule (descriptive):**
+  - Unit: a segment seen by ≥ 2 qualifying tracks of one orbit direction.
+  - The unit alarms if at least k of its tracks alarm (D2, B1), for k = 1 and k = 2.
+    Timing between tracks is ignored.
+  - Injection: the same Δv·(t − t0) on every member track, from a common date t0. t0 is
+    drawn uniformly (seed 0) from the members' monitoring dates that leave ≥ 180 days on
+    every member.
+  - Rates per 100 km of corridor per year. Report the operating points at recall 0.8 and
+    the block-bootstrap CI of FA(k=1) − FA(k=2).
+
+*Part 3 — look-ahead check for H1 (descriptive).*
+- The A4 filter is repeated with velocity and acceleration fitted to acquisitions before
+  2024 only:
+  - velocity: B1;
+  - acceleration: 2q from a + v·t + q·t² + annual sinusoid.
+- Same thresholds; coherence is still EGMS's whole-release value.
+- Report B1 D1 and D2 at recall 0.8, with block-bootstrap CIs, for both filters. The two
+  select different series, so they are not compared by a paired test.
+
+*Part 4 — D5, a learned detector.*
+- **Model:**
+  - A causal temporal convolutional network: a 1×1 input layer to width 32, then 5 residual
+    blocks of two causal convolutions (kernel 3, dilations 1, 2, 4, 8, 16, GELU, dropout
+    0.1), then a 1×1 output.
+  - Input per acquisition:
+    - z = residual / σ, with missing values set to 0, plus an observed flag;
+    - log(1 + days since the previous acquisition / 12);
+    - a gap flag (> 30 days);
+    - a monitoring flag;
+    - years since 2024-01-01 (0 before);
+    - sin and cos of the day of year.
+  - Output: per acquisition, the probability that a change has started.
+- **Training data:**
+  - A4 segment-track series (B1, presumed stable). Each sample is a fresh random copy:
+    clean with probability 0.5; otherwise a ramp Δv·τ or an acceleration Δv·τ² (50/50),
+    where τ is years since t0 (0 before).
+  - |Δv| is log-uniform in 2–40, with a random sign.
+  - t0 is uniform among observed monitoring acquisitions, excluding the last two.
+  - Labels: 1 from t0 on, for injected copies.
+  - Loss: binary cross-entropy over observed monitoring acquisitions.
+- **Training:** AdamW (lr 1e-3, weight decay 1e-4), batch 128, 60 epochs, fixed. No early
+  stopping, and no tuning on EGMS data.
+- **Evaluation:**
+  - Spatial 5-fold cross-validation inside each region. Folds are 5 km blocks of the
+    segment (mean centre of its tracks), shuffled with seed 0 and dealt round-robin, so all
+    tracks of a segment share a fold. Every series is scored by the model of the fold that
+    excludes it.
+  - The A4 series, injections (Δv ∈ {5, 10, 20, 40}, A4 t0) and metrics are unchanged.
+  - Alarm: probability ≥ h at any monitoring acquisition, at or after t0 for recall. h is
+    set so that recall = 0.8 at Δv = 10 mm/yr, as for D1/D2.
+- **Metric for this comparison:** false-alarmed segment-tracks per 100 track-km-yr, i.e. at
+  most one false alarm per series, for every detector. The A4 count rewards a detector with
+  no reset.
+- **Primary comparison:** FA(D2) − FA(D5), both on B1, paired 5 km block bootstrap with
+  thresholds recalibrated in each of 2,000 resamples.
+  - "D5 better" if the 95% CI lies above 0 in both regions.
+  - "D2 better" if it lies below 0 in both.
+  - Otherwise "mixed / no difference".
+- **Descriptive:**
+  - D1 under the same metric;
+  - recall at Δv = 5, 20, 40; median delay;
+  - the A4 counts for D1/D2;
+  - transfer: one model trained on all of one region, scored on the other.
+- **Stated in advance:**
+  - D5 is trained on the change family the benchmark injects, so its result is an upper
+    bound for change shapes it has not seen.
+  - Training and test series share the 2024–25 period (different places, same time).
+- **Implementation:** `src/tjale/dl/d5.py`, committed with this amendment. Bugs found after
+  this commit are fixed and reported as implementation notes, as in A4.
