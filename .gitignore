@@ -7,6 +7,7 @@ reports/figures/*.png
 !reports/figures/audit_*.png
 !reports/figures/h3_*.png
 !reports/figures/d5_*.png
+!reports/figures/a7_*.png
 
 # Secrets: never commit EGMS/CLMS tokens
 *.jwt

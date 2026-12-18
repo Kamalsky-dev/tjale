@@ -20,7 +20,7 @@ anomalous their ground motion is in the [European Ground Motion Service](https:/
 | Seasonal baselines B0, B1 (+ sinusoid), B2 (+ SMHI weather), B2′ (sinusoid + weather anomalies), per point | built; S1 and confirmatory S1′ run |
 | Pre-registration of hypotheses and decision rules | written, amendments A1–A6 (`PREREGISTRATION.md`, hash log in `reports/prereg_hash.txt`) |
 | Synthetic-change benchmark; detectors D1 (robust z), D2 (CUSUM), D4 (neighbour-differenced CUSUM) | built and run on both regions; H1: weather baselines do not help |
-| **D5: learned detector (PyTorch causal TCN), spatial cross-validation, GPU training** | built and run on both regions; pre-registered verdict: fewer false alarms than D2 |
+| **D5: learned detector (PyTorch causal TCN), GPU training; robustness checks (A7)** | built and run on both regions. Spatial CV: fewer false alarms than D2. Time-forward holdout: the advantage does not survive |
 | H3′: cross-track agreement of alerts; 2-of-n confirmation rule | built and run on both regions |
 | Stenungsund 2023 retrospective (pseudo-vintage, descriptive) | done |
 | Screening layer (GeoParquet/GeoJSON), read-only FastAPI, MapLibre map (`docs/map`) | built; layer exported for both regions |
@@ -56,18 +56,28 @@ version was hashed before the analysis it governs; the hashes and UTC times are 
   than the sinusoid in either region. At recall 0.8 for a 10 mm/yr velocity change, the
   detectors raise about 80–100 false alarms per 100 track-km-yr in West Sweden and 10–15 at
   Kiruna. Their median delay is 7–12 months. [Report](reports/h1_detection_2020-2025.md).
-- **A learned detector (D5, PyTorch).** A small causal temporal convolutional network (31k
-  parameters) reads each segment-track's residual series acquisition by acquisition. It was
-  trained on the GPU with synthetic changes injected into real stable series, then scored
-  out-of-fold: every 5 km block is scored by a model that never saw it.
-  - **Result:** at the same recall (0.8 for a 10 mm/yr change) it flags far fewer stable
-    segment-tracks than the CUSUM. West Sweden: 4.3 vs 88 per 100 track-km-yr
-    (difference 84, 95% CI 70–96). Kiruna: 1.1 vs 10.5. Pre-registered verdict: D5 better.
-  - **What it costs:** it is less sensitive to small changes (recall 0.39 vs 0.61 at
-    5 mm/yr). It was trained on the kind of change the benchmark injects. Training and
-    test share the 2024–25 period: a model trained on Kiruna and applied to West Sweden
-    gets 23, not 4.
-  [Report](reports/d5_detector_2020-2025.md).
+- **A learned detector (D5, PyTorch), and why its headline number does not hold.** A small
+  causal temporal convolutional network (31k parameters) reads each segment-track's residual
+  series acquisition by acquisition. It was trained on the GPU with synthetic changes
+  injected into real stable series.
+  - **Spatial cross-validation (A6):** every 5 km block was scored by a model that never
+    saw it. At recall 0.8 for a 10 mm/yr change, it flags far fewer stable segment-tracks
+    than the CUSUM: West Sweden 4.3 vs 88 per 100 track-km-yr, Kiruna 1.1 vs 10.5.
+    Pre-registered verdict: D5 better. Other training seeds give 4.9–5.3 and 0.4–0.6.
+  - **Time-forward holdout (A7):** the same recipe, trained only on data from before 2024,
+    does worse than the CUSUM. West Sweden: 114 vs 88 (95% CI of the difference includes 0).
+    Kiruna: 49 vs 10.5 (D2 better). Pre-registered verdict: the advantage does not survive.
+  - **Why (post-hoc check):** the time-forward model's false alarms are not bunched beyond
+    its one training year. Its scores on stable series are already high in 2024. The
+    cross-validated model had learned how residuals behave in 2024–25 from other places
+    in the same period, and a monitoring system never has that in advance.
+  - **Change shapes it was not trained on (A7):** at a matched false-alarm budget, the A6
+    model beats D2 on settlement and seasonal heave and ties on steps. That is the model
+    that shares the test period, so this does not rescue it. The time-forward model
+    trails D2 on almost every shape.
+  - **What this shows:** for InSAR time series, spatial block cross-validation is not
+    enough; the test must also come later in time than the training data.
+  [A6 report](reports/d5_detector_2020-2025.md), [A7 report](reports/a7_d5_robustness_2020-2025.md).
 - **Are the false alarms real motion? (H3′, cross-track agreement.)** No. On ground that
   two overlapping tracks of the same orbit direction both see, D2 false alarms on one track
   coincide with alarms on the other no more often than chance: 18% against a shuffled
@@ -87,7 +97,7 @@ version was hashed before the analysis it governs; the hashes and UTC times are 
   Scatterers on the failed ground are missing from this processing.
   [Report](reports/h5_stenungsund.md).
 
-![D5 against D1 and D2](reports/figures/d5_detector_2020-2025.png)
+![D5 under spatial and time-forward validation](reports/figures/a7_d5_robustness_2020-2025.png)
 
 ![Stenungsund case study](reports/figures/h5_stenungsund.png)
 
@@ -136,6 +146,7 @@ because requests are spaced out and run one at a time.
 .venv\Scripts\tjale lookahead --region west_sweden --region north_malmbanan  # A6 check
 .venv\Scripts\tjale h3 --region west_sweden --region north_malmbanan         # H3' cross-track
 .venv\Scripts\tjale d5 --region west_sweden --region north_malmbanan         # D5 (PyTorch)
+.venv\Scripts\tjale a7 --region west_sweden --region north_malmbanan         # D5 robustness
 .venv\Scripts\tjale h5                                      # Stenungsund case study
 .venv\Scripts\tjale export --region west_sweden --region north_malmbanan     # screening layer
 ```
