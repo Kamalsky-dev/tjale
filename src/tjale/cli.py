@@ -313,6 +313,18 @@ def d5_cmd(
     typer.echo(f"Report: {run(region, release, level)}")
 
 
+@app.command("a7")
+def a7_cmd(
+    region: list[str] = typer.Option(..., help="Repeat for several regions."),  # noqa: B008
+    release: str = typer.Option("2020-2025"),
+    level: str = typer.Option("L2B"),
+) -> None:
+    """A7 robustness of D5: time-forward holdout, unseen change shapes, 2-of-n, seeds."""
+    from tjale.dl.a7_report import run
+
+    typer.echo(f"Report: {run(region, release, level)}")
+
+
 @app.command("export")
 def export_cmd(
     region: list[str] = typer.Option(..., help="Repeat for several regions."),  # noqa: B008

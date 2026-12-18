@@ -335,3 +335,73 @@ No alerts or velocities were compared across tracks, and no D5 output exists.
   - Training and test series share the 2024–25 period (different places, same time).
 - **Implementation:** `src/tjale/dl/d5.py`, committed with this amendment. Bugs found after
   this commit are fixed and reported as implementation notes, as in A4.
+
+**A7 — 2026-12-18, after the A6 results, before any A7 model was trained or any new change
+shape was injected.** Robustness checks for D5. A6 found D5 far ahead of D2 (West Sweden 4.3
+vs 88 false-alarmed segment-tracks per 100 track-km-yr at recall 0.8). A6 itself named two
+reasons that number may be optimistic: D5 trains on the change family the benchmark
+injects, and its training and test series share 2024–25. A7 tests both. Everything not
+named here is as in A4 and A6: B1 series, presumed-stable filter, 5 km blocks, first-alarm
+metric, paired block bootstrap with 2,000 resamples and recalibration in each.
+
+*Part 1 — time-forward holdout (primary).*
+- **D5-TF** is the A6 model and training recipe, trained only on data before 2024:
+  - Baselines are refitted per point on acquisitions before 2023-01-01. Monitoring for
+    training is 2023 only; every acquisition from 2024-01-01 is removed.
+  - The same presumed-stable points as A4 are used (the EGMS whole-release filter, so the
+    look-ahead stated in the H1 report applies to train and test alike).
+  - Spatial folds as A6. A training series whose segment is in a test fold's blocks is
+    left out of that fold's training set. Segments in no test block are used in all folds.
+- **Scoring:** each fold's D5-TF model scores the unchanged A4 benchmark (baseline before
+  2024, monitoring 2024–25, A4 injections) for the series of its fold. No D5-TF model sees
+  any acquisition from 2024 or later in training.
+- **Primary comparison:** FA(D2) − FA(D5-TF) at recall 0.8 for Δv = 10 mm/yr.
+  - "D5 advantage survives" if the 95% CI is above 0 in both regions.
+  - "D2 better" if it is below 0 in both.
+  - Otherwise "does not survive in both regions".
+- **Descriptive:** FA(D5-TF) next to the A6 D5, i.e. what the shared period was worth.
+
+*Part 2 — change shapes D5 was not trained on (primary).*
+- **Held-out shapes**, injected into the monitoring part of every A4 series from its A4 t0
+  (τ = years since t0; d = LOS displacement in mm, positive towards the satellite; the
+  sign is negative, i.e. away from the satellite, unless stated):
+  - **step:** d = −S from t0 on; S ∈ {5, 10, 20}, primary 10.
+  - **settlement:** d = −S·(1 − exp(−τ / 0.25)), consolidation with a 3-month time
+    constant; S ∈ {5, 10, 20}, primary 10.
+  - **seasonal:** d = +A·min(τ, 1)·cos(2π(t − mid-February)), an annual heave whose
+    amplitude grows to A over one year, peak uplift in mid-February;
+    A ∈ {2.5, 5, 10}, primary 5.
+  - The A4 ramp (Δv = 10) is scored in the same way as a reference.
+- **Detectors:** D1, D2 and the A6 D5 (seed 0, out-of-fold); D5-TF descriptively.
+- **Primary comparison, per held-out shape at its primary size:** recall(D5) − recall(D2)
+  at a matched false-alarm budget of 10 false-alarmed segment-tracks per 100 track-km-yr.
+  - For each detector, the threshold is the most sensitive one whose false-alarm rate is
+    at most 10. It is recalibrated in each bootstrap resample.
+  - Per shape: "D5 better" if the 95% CI is above 0 in both regions, "D2 better" if it is
+    below 0 in both, otherwise "mixed / no difference".
+  - The budget of 10 is a fixed choice, not tuned. It lies within the range every detector
+    reaches in both regions.
+- **Descriptive:**
+  - recall per shape and size at each detector's A4 operating point (recall 0.8 on the
+    ramp);
+  - recall against false-alarm curves per shape;
+  - median delay at the primary sizes.
+
+*Part 3 — D5 under the 2-of-n confirmation rule (descriptive).*
+- Units and the common t0 per unit are as in the A6 confirmation rule. Build units from
+  the A4 series.
+- Report false-alarmed units per 100 km of corridor per year at recall 0.8 (Δv = 10) for
+  D2 and D5, with the rule "any track" (k = 1) and "2 of n" (k = 2).
+
+*Part 4 — training-seed variability (descriptive).*
+- Repeat the A6 cross-validation with two more training seeds (fold assignment unchanged).
+- Report FA(D5) at recall 0.8 for each seed, and for seed 0 as a reproduction of A6 (GPU
+  training need not be bit-identical).
+
+*How the result will be used.* If parts 1 and 2 both favour D5 (D5 better, or no worse, on
+every held-out shape), the README may recommend D5 over D2 on this benchmark. Otherwise the
+README reports D5's advantage only for the change family it was trained on, and only for
+the period it shares with training (or not at all, if part 1 fails).
+
+*Implementation:* `src/tjale/dl/a7.py`, committed with this amendment. Bugs found after this
+commit are fixed and reported as implementation notes, as in A4.
