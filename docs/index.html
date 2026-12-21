@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tjäle — EGMS screening along Swedish corridors</title>
+<style>
+  :root { --ink: #1d1d1f; --muted: #5f6368; --line: #e3e3e6; --accent: #1f6fd1;
+          --no: #b3261e; --yes: #1e7a3a; --bg: #fff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 40px 22px 80px; }
+  h1 { font-size: 2rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 44px 0 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .sub { font-size: 1.1rem; color: var(--muted); margin: 0 0 18px; }
+  .status { background: #f6f7f9; border-left: 3px solid var(--accent); padding: 10px 14px;
+            font-size: .95rem; margin: 18px 0; }
+  .links a { display: inline-block; margin: 4px 14px 4px 0; font-weight: 600; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; margin: 10px 0; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { font-weight: 600; color: var(--muted); font-size: .82rem; text-transform: uppercase; letter-spacing: .03em; }
+  td.o { white-space: nowrap; font-weight: 600; }
+  .no { color: var(--no); } .yes { color: var(--yes); } .na { color: var(--muted); }
+  figure { margin: 18px 0 8px; }
+  figure img { width: 100%; height: auto; border: 1px solid var(--line); }
+  figcaption { font-size: .9rem; color: var(--muted); margin-top: 6px; }
+  .lesson { font-size: 1.05rem; background: #fff8e6; border-left: 3px solid #d39b00;
+            padding: 12px 14px; margin: 18px 0; }
+  ul { padding-left: 20px; } li { margin: 3px 0; }
+  footer { margin-top: 56px; font-size: .85rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tjäle</h1>
+  <p class="sub">Season-aware screening of EGMS ground motion along Swedish rail and roads,
+    evaluated the way a screening tool would be used: false alarms per 100 km of network per
+    year, detection delay, and whether alerts are confirmed by an independent track.</p>
+
+  <p class="links">
+    <a href="map/">Interactive map →</a>
+    <a href="https://github.com/Kamalsky-dev/tjale">Code and reports on GitHub →</a>
+    <a href="https://github.com/Kamalsky-dev/tjale/blob/main/PREREGISTRATION.md">Pre-registration →</a>
+  </p>
+
+  <div class="status"><strong>Status: in progress (December 2026).</strong> One EGMS release
+    (2020–2025, L2B), read via the public EGMS Explorer because the official archive login has
+    been broken since early December 2026. Two regions: West Sweden (quick-clay corridors
+    around Stenungsund) and Kiruna / Malmbanan.</div>
+
+  <h2>Findings at a glance</h2>
+  <p>Every hypothesis and decision rule was written down and hashed before the analysis it
+    governs. Most were not supported, and those results are reported in the same way as the
+    ones that were.</p>
+  <table>
+    <thead><tr><th>Question</th><th>What the data says</th><th>Outcome</th></tr></thead>
+    <tbody>
+      <tr><td>Do weather-driven baselines (SMHI frost and thaw) fit corridor motion better than a plain annual sinusoid?</td>
+          <td>No. The sinusoid is as good; the weather-anomaly model is worse by 0.18 mm at Malmbanan.</td>
+          <td class="o no">Not supported</td></tr>
+      <tr><td>Do weather baselines cut false alarms at equal recall? (H1)</td>
+          <td>No, in either region.</td><td class="o no">Not supported</td></tr>
+      <tr><td>How many false alarms does a standard detector raise on stable ground?</td>
+          <td>At recall 0.8 for a 10 mm/yr change: about 80–100 per 100 track-km-yr in West Sweden and 10–15 at Kiruna; median delay 7–12 months.</td>
+          <td class="o na">Measured</td></tr>
+      <tr><td>Are those false alarms real ground motion, seen on a second track? (H3′)</td>
+          <td>No. Agreement with an overlapping track is at chance (p = 0.50).</td>
+          <td class="o no">Not supported</td></tr>
+      <tr><td>Does requiring two tracks to agree help?</td>
+          <td>It halves the false alarms in West Sweden at the same recall (55 → 30 per 100 corridor-km-yr).</td>
+          <td class="o yes">Works</td></tr>
+      <tr><td>Do velocity anomalies agree across tracks?</td>
+          <td>Yes, at about 10× chance.</td><td class="o yes">Works</td></tr>
+      <tr><td>Does a learned detector (PyTorch TCN) beat the CUSUM under spatial cross-validation? (A6)</td>
+          <td>Yes on paper: 4.3 vs 88 false alarms in West Sweden, 1.1 vs 10.5 at Kiruna.</td>
+          <td class="o na">See next row</td></tr>
+      <tr><td>The same detector trained only on data from before the test period (A7)</td>
+          <td>No: 114 vs 88, and 49 vs 10.5.</td><td class="o no">Did not hold</td></tr>
+      <tr><td>Stenungsund 2023 landslide: anomalous before the failure? (descriptive)</td>
+          <td>An E6 segment next to the slide ranks in the top 0.2% from mid-2022: steady settlement, not an acceleration. The design is a biased pseudo-vintage.</td>
+          <td class="o na">Suggestive only</td></tr>
+      <tr><td>Do alerts persist across EGMS releases? Lead time with true vintages?</td>
+          <td>Not tested: only one release is available.</td><td class="o na">Not done</td></tr>
+    </tbody>
+  </table>
+
+  <p class="lesson"><strong>Main lesson.</strong> A learned detector looked 20× better than a
+    CUSUM under spatial block cross-validation. Trained only on earlier data, it was worse. It
+    had learned what the test period looks like from other places in the same period. For InSAR
+    time series, the test period has to come after the training period.</p>
+
+  <h2>The learned detector, validated two ways</h2>
+  <figure>
+    <img src="figures/a7_d5_robustness_2020-2025.png" alt="Recall against false-alarm rate for D1, D2, D5 and the time-forward D5, for four change shapes in two regions" loading="lazy">
+    <figcaption>Recall against false alarms for a 10 mm/yr ramp and three change shapes the
+      model never saw. Blue: D5 with spatial cross-validation. Orange: the same recipe trained
+      only on data from before 2024. Black: CUSUM. Grey: robust z-score. Top: West Sweden;
+      bottom: Kiruna.</figcaption>
+  </figure>
+
+  <h2>Are false alarms real motion? Cross-track agreement</h2>
+  <figure>
+    <img src="figures/h3_cross_track_2020-2025.png" alt="Observed cross-track agreement against 1,000 shuffles" loading="lazy">
+    <figcaption>Share of alerts also alerted on an overlapping track of the same orbit
+      direction (blue) against 1,000 shuffles (grey). CUSUM false alarms agree at chance;
+      velocity anomalies agree far above it.</figcaption>
+  </figure>
+
+  <h2>Stenungsund, E6, 2023</h2>
+  <figure>
+    <img src="figures/h5_stenungsund.png" alt="Stenungsund case study" loading="lazy">
+    <figcaption>Descriptive only. Uses the 2025 release, processed after the slide, so it is a
+      pseudo-vintage and biased; a true-vintage test needs the EGMS archive.</figcaption>
+  </figure>
+
+  <h2>Data audit</h2>
+  <figure>
+    <img src="figures/audit_west_sweden_2020-2025_L2B_map.png" alt="EGMS point density along West Sweden corridors" loading="lazy">
+    <figcaption>EGMS L2B points along the West Sweden corridors. Winter acquisitions are
+      sparse because of snow; at Kiruna, EGMS has acquisitions only from June to
+      October.</figcaption>
+  </figure>
+
+  <h2>What is not verified</h2>
+  <ul>
+    <li>The official EGMS archive client is tested only against a mocked API.</li>
+    <li>All change injections are synthetic. Real precursors may look like none of them.</li>
+    <li>The "presumed stable" filter uses whole-release EGMS attributes (look-ahead, checked separately).</li>
+    <li>The Dockerfiles have never been built.</li>
+  </ul>
+
+  <h2>Reproduce</h2>
+  <p>One command reruns every analysis from fetched data: <code>tjale run-all</code>
+    (add <code>--fetch</code> to download OpenStreetMap, SMHI and EGMS data first). See the
+    <a href="https://github.com/Kamalsky-dev/tjale#getting-started">README</a>.</p>
+
+  <footer>
+    EGMS © European Union, Copernicus Land Monitoring Service. Road and rail geometry ©
+    OpenStreetMap contributors (ODbL). Weather data © SMHI. Code: MIT licence.
+  </footer>
+</main>
+</body>
+</html>

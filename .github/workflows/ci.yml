@@ -21,4 +21,4 @@ jobs:
       - name: Lint
         run: ruff check .
       - name: Unit tests (synthetic data only; no EGMS download)
-        run: pytest -q
+        run: python -m pytest -q

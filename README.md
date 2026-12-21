@@ -7,7 +7,39 @@ anomalous their ground motion is in the [European Ground Motion Service](https:/
 (EGMS, Sentinel-1 InSAR). It is evaluated the way a screening tool would be used: alarms per
 100 km of network per year, lead time, and whether alerts survive into the next EGMS release.
 
-> **Status: in progress (started December 2026).** Only what is marked *built* below exists.
+> **Status: in progress (December 2026).** Only what is marked *built* below exists.
+> Overview with figures and the interactive map: **https://kamalsky-dev.github.io/tjale/**
+
+## Findings at a glance
+
+Every hypothesis and decision rule was written down and hashed before the analysis it
+governs ([PREREGISTRATION.md](PREREGISTRATION.md)). Most of the hypotheses were not supported.
+Those results are reported in the same way as the ones that were.
+
+| Question | What the data says | Outcome |
+|---|---|---|
+| Do weather-driven baselines (SMHI frost and thaw) fit corridor motion better than a plain annual sinusoid? (S1, S1′) | No. The sinusoid is as good; the weather-anomaly model is worse by 0.18 mm at Malmbanan. | **Not supported** |
+| Do weather baselines cut false alarms at equal recall? (H1) | No, in either region. | **Not supported** |
+| How many false alarms does a standard detector raise on stable ground? | At recall 0.8 for a 10 mm/yr change: about 80–100 per 100 track-km-yr in West Sweden and 10–15 at Kiruna. The median delay is 7–12 months. | Measured |
+| Are those false alarms real ground motion, seen on a second track? (H3′) | No: agreement with an overlapping track is at chance (p = 0.50). They are noise specific to one track. | **Not supported** |
+| Does requiring two tracks to agree help? | It halves the false alarms in West Sweden at the same recall (55 → 30 per 100 corridor-km-yr; 95% CI of the drop 17–34). | **Works** (descriptive) |
+| Do velocity anomalies agree across tracks? | Yes, at about 10× chance. | **Works** |
+| Does a learned detector (D5, PyTorch TCN) beat the CUSUM? Spatial cross-validation (A6) | Yes on paper: 4.3 vs 88 false alarms (West Sweden), 1.1 vs 10.5 (Kiruna). | Supported, but see the next row |
+| The same detector trained only on data from before the test period (A7) | No: 114 vs 88, and 49 vs 10.5. The A6 result came from training on the same period. | **Did not hold** |
+| Stenungsund 2023 landslide: was the area anomalous before the failure? (H5, descriptive) | An E6 segment next to the slide ranks in the top 0.2% from mid-2022. The signal is steady settlement, not an acceleration, and the pseudo-vintage design is biased. | Suggestive only |
+| Do alerts persist from one EGMS release to the next? Lead time with true vintages? (H3, H4) | Not tested. The EGMS archive login has been broken since early December 2026, so only one release is available. | **Not done** |
+
+**The main lesson:** for learned detectors on InSAR time series, spatial block
+cross-validation is not enough. The test period has to come after the training period.
+
+**Not verified or not working:**
+- The official EGMS archive client is tested only against a mocked API.
+- Ingest of the official CSV schema is untested on real files.
+- The Dockerfiles have never been built.
+- All change injections are synthetic.
+- The "presumed stable" filter uses whole-release EGMS attributes (look-ahead; checked in A6).
+
+## Components
 
 | Component | Status |
 |---|---|
@@ -18,13 +50,13 @@ anomalous their ground motion is in the [European Ground Motion Service](https:/
 | SMHI temperature, precipitation, snow depth; freezing/thawing degree-days | built and fetched (2015–2026) |
 | Data audit: acquisition dates, winter gaps, revisit changes, points per km | built; run on both regions ([West Sweden](reports/audit_west_sweden_2020-2025_L2B.md), [Kiruna](reports/audit_north_malmbanan_2020-2025_L2B.md)) |
 | Seasonal baselines B0, B1 (+ sinusoid), B2 (+ SMHI weather), B2′ (sinusoid + weather anomalies), per point | built; S1 and confirmatory S1′ run |
-| Pre-registration of hypotheses and decision rules | written, amendments A1–A6 (`PREREGISTRATION.md`, hash log in `reports/prereg_hash.txt`) |
+| Pre-registration of hypotheses and decision rules | written, amendments A1–A7 (`PREREGISTRATION.md`, hash log in `reports/prereg_hash.txt`) |
 | Synthetic-change benchmark; detectors D1 (robust z), D2 (CUSUM), D4 (neighbour-differenced CUSUM) | built and run on both regions; H1: weather baselines do not help |
 | **D5: learned detector (PyTorch causal TCN), GPU training; robustness checks (A7)** | built and run on both regions. Spatial CV: fewer false alarms than D2. Time-forward holdout: the advantage does not survive |
 | H3′: cross-track agreement of alerts; 2-of-n confirmation rule | built and run on both regions |
 | Stenungsund 2023 retrospective (pseudo-vintage, descriptive) | done |
 | Screening layer (GeoParquet/GeoJSON), read-only FastAPI, MapLibre map (`docs/map`) | built; layer exported for both regions |
-| `tjale run-all`, CI (lint + tests on synthetic data), CPU/GPU Dockerfiles | built; CI runs once the repository is on GitHub; Dockerfiles not yet built or tested |
+| `tjale run-all` (every report from fetched data), CI (lint + tests on synthetic data), CPU/GPU Dockerfiles | run-all and CI built and run; Dockerfiles not yet built or tested |
 | QC thresholds sensitivity table, gap-aware baseline B3 (H2), clustering | planned |
 | Release-to-release analysis (H3), vintage-honest Stenungsund test | planned; needs the EGMS archive |
 
@@ -35,7 +67,7 @@ on that stretch is visible in EGMS before the failure. The data covers millions 
 nothing ranks them for an engineer. Tjäle tries to do that ranking, and to measure honestly how
 well it works.
 
-## Results so far
+## Results in detail
 
 All hypotheses and decision rules are in [PREREGISTRATION.md](PREREGISTRATION.md). Each
 version was hashed before the analysis it governs; the hashes and UTC times are in
@@ -151,8 +183,11 @@ because requests are spaced out and run one at a time.
 .venv\Scripts\tjale export --region west_sweden --region north_malmbanan     # screening layer
 ```
 
-Once the data is fetched, `tjale run-all` runs every step after the fetch (add `--fetch` to
-fetch as well). D5 trains in about 30 s per fold on a laptop RTX 4060 and also runs on a CPU.
+**One command:** `tjale run-all --fetch` does all of the above for both regions. Without
+`--fetch` it reruns every analysis from data already fetched, in about 45 minutes on a laptop
+with an RTX 4060 (D5 also trains on a CPU, more slowly). A few reports carry dated notes added
+by hand after they were generated; a rerun drops those notes (git keeps them). The post-hoc
+A7 diagnostic runs separately: `python scripts/a7_posthoc_timing.py west_sweden north_malmbanan`.
 
 ### Screening layer, API and map
 
@@ -163,7 +198,8 @@ and whether two same-direction tracks confirm it. The rows go to
 - `tjale serve` serves the layer at `http://127.0.0.1:8000` (`/segments?bbox=…`,
   `/segments/{id}`, `/points/{pid}/series`, `/health`; docs at `/docs`).
 - `docker compose -f docker/compose.yaml up` serves the same from a container.
-- Open the map with `python -m http.server --directory docs/map`, or from GitHub Pages.
+- Open the map with `python -m http.server --directory docs/map`, or on
+  [GitHub Pages](https://kamalsky-dev.github.io/tjale/map/).
 
 ### Where the EGMS data comes from (provisional)
 

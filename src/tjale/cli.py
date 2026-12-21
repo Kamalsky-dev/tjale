@@ -353,7 +353,7 @@ def run_all_cmd(
         ["west_sweden", "north_malmbanan"], help="Regions to process."),
     fetch: bool = typer.Option(False, help="Also fetch network, weather and EGMS series "
                                "(about an hour per region)."),
-    d5: bool = typer.Option(True, help="Train and evaluate D5 (needs the dl extra)."),
+    d5: bool = typer.Option(True, help="Train and evaluate D5 and A7 (needs the dl extra)."),
 ) -> None:
     """Reproduce every report from the fetched data with one command."""
     from tjale import h1, h3, h5, s1, screening
@@ -375,6 +375,9 @@ def run_all_cmd(
         from tjale.dl.report import run as d5_run
 
         typer.echo(f"D5: {d5_run(region)}")
+        from tjale.dl.a7_report import run as a7_run
+
+        typer.echo(f"A7: {a7_run(region)}")
     if "west_sweden" in region:
         typer.echo(f"H5: {h5.run()}")
     for r in region:
