@@ -184,9 +184,11 @@ because requests are spaced out and run one at a time.
 ```
 
 **One command:** `tjale run-all --fetch` does all of the above for both regions. Without
-`--fetch` it reruns every analysis from data already fetched, in about 45 minutes on a laptop
+`--fetch` it reruns every analysis from data already fetched, in about 25 minutes on a laptop
 with an RTX 4060 (D5 also trains on a CPU, more slowly). A few reports carry dated notes added
-by hand after they were generated; a rerun drops those notes (git keeps them). The post-hoc
+by hand after they were generated; a rerun drops those notes (git keeps them). A full rerun on
+21 Dec 2026 reproduced every reported number and verdict; only GPU rounding in training
+losses and the last digit of a few bootstrap intervals differed. The post-hoc
 A7 diagnostic runs separately: `python scripts/a7_posthoc_timing.py west_sweden north_malmbanan`.
 
 ### Screening layer, API and map
