@@ -1,4 +1,4 @@
-"""A minimal read-only API over the screening layer.
+"""A minimal API over the screening layer and the trained detector. It stores nothing.
 
     uvicorn tjale.api:app            # or: tjale serve
 
@@ -8,20 +8,36 @@ Endpoints:
   GeoJSON (WGS84), most anomalous first.
 * ``GET /segments/{segment_id}``: one segment (URL-encode ``#`` and spaces).
 * ``GET /points/{pid}/series``: the displacement series of one EGMS point.
+* ``POST /score``: run the trained D5 detector on the points of one segment.
 
-Needs the ``api`` extra and a screening layer from ``tjale export``.
+Needs the ``api`` extra. The ``GET`` data endpoints need a screening layer from
+``tjale export`` and answer 503 without one; ``/score`` needs only the ``dl`` extra.
 """
 
 from __future__ import annotations
 
 import json
+from datetime import date
+from importlib.util import find_spec
 from pathlib import Path
 
 import geopandas as gpd
+import numpy as np
 import polars as pl
 from fastapi import FastAPI, HTTPException, Query
+from pydantic import BaseModel, Field, FiniteFloat
 
 from tjale import config, screening
+
+
+class ScoreRequest(BaseModel):
+    """All points of one 100 m segment on one EGMS track, on the track's acquisition dates."""
+
+    model: str = Field("west_sweden", description="Region the detector was trained on.")
+    dates: list[date] = Field(max_length=2000)
+    disp_mm: list[list[FiniteFloat | None]] = Field(
+        max_length=500, description="One list per point (at least 3), one value per date, mm; "
+                                    "null where missing.")
 
 
 def create_app(layer: gpd.GeoDataFrame | None = None, series_dir: Path | None = None,
@@ -33,7 +49,10 @@ def create_app(layer: gpd.GeoDataFrame | None = None, series_dir: Path | None = 
 
     def get_layer() -> gpd.GeoDataFrame:
         if state["layer"] is None:
-            state["layer"] = screening.load_all(release)
+            try:
+                state["layer"] = screening.load_all(release)
+            except FileNotFoundError as err:
+                raise HTTPException(503, "no screening layer on this server") from err
         return state["layer"]
 
     def series_dir_() -> Path:
@@ -45,9 +64,18 @@ def create_app(layer: gpd.GeoDataFrame | None = None, series_dir: Path | None = 
 
     @app.get("/health")
     def health() -> dict:
-        gdf = get_layer()
-        return {"status": "ok", "release": release, "segments": len(gdf),
-                "regions": sorted(gdf["region"].unique().tolist())}
+        try:
+            gdf = get_layer()
+            n, regions = len(gdf), sorted(gdf["region"].unique().tolist())
+        except HTTPException:
+            n, regions = 0, []
+        models = []
+        if find_spec("torch"):
+            from tjale.dl import serve
+
+            models = serve.available()
+        return {"status": "ok", "release": release, "segments": n, "regions": regions,
+                "models": models}
 
     @app.get("/segments")
     def segments(
@@ -88,6 +116,22 @@ def create_app(layer: gpd.GeoDataFrame | None = None, series_dir: Path | None = 
             raise HTTPException(404, f"unknown point {pid!r}")
         return {"pid": pid, "product_id": s["product_id"][0],
                 "dates": [str(d) for d in s["date"]], "disp_mm": s["disp_mm"].to_list()}
+
+    @app.post("/score")
+    def score(req: ScoreRequest) -> dict:
+        if not find_spec("torch"):
+            raise HTTPException(503, "scoring needs the dl extra (PyTorch)")
+        from tjale.dl import serve
+
+        if req.model not in serve.available():
+            raise HTTPException(404, f"unknown model; available: {serve.available()}")
+        if any(len(row) != len(req.dates) for row in req.disp_mm):
+            raise HTTPException(422, "every point needs one value (or null) per date")
+        Y = np.array(req.disp_mm, dtype=float).reshape(len(req.disp_mm), len(req.dates))
+        try:
+            return serve.scorer(req.model).score(req.dates, Y)
+        except ValueError as err:
+            raise HTTPException(422, str(err)) from err
 
     return app
 

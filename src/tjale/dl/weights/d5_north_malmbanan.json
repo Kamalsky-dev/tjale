@@ -1,0 +1,37 @@
+{
+  "region": "north_malmbanan",
+  "release": "2020-2025",
+  "level": "L2B",
+  "sha256": "6a78fbab870f2ccb4381d002556a3baafb5e022d89efaff573cb1e09d28fe698",
+  "threshold": 0.9945137011005495,
+  "threshold_source": "A6 out-of-fold scores, recall 0.8 at 10 mm/yr",
+  "a6_false_alarms_per_100_track_km_yr": 1.0498326303790089,
+  "n_series": 2610,
+  "last_date": "2025-10-31",
+  "seed": 100,
+  "torch": "2.11.0+cu128",
+  "config": {
+    "width": 32,
+    "dilations": [
+      1,
+      2,
+      4,
+      8,
+      16
+    ],
+    "kernel": 3,
+    "dropout": 0.1,
+    "epochs": 60,
+    "batch": 128,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "p_clean": 0.5,
+    "dv_range": [
+      2.0,
+      40.0
+    ],
+    "folds": 5
+  },
+  "caveat": "Research prototype. The model was trained on series from the same 2024-25 period it monitors; its advantage over a CUSUM did not survive a time-forward holdout (reports/a7_d5_robustness_2020-2025.md).",
+  "data": "Trained on series derived from EGMS, © European Union, Copernicus Land Monitoring Service."
+}

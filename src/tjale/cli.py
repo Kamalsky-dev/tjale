@@ -325,6 +325,19 @@ def a7_cmd(
     typer.echo(f"Report: {run(region, release, level)}")
 
 
+@app.command("export-model")
+def export_model_cmd(
+    region: list[str] = typer.Option(..., help="Repeat for several regions."),  # noqa: B008
+    release: str = typer.Option("2020-2025"),
+    level: str = typer.Option("L2B"),
+) -> None:
+    """Train D5 on a region and save the weights and model card that the API serves."""
+    from tjale.dl.serve import export_model
+
+    for r in region:
+        typer.echo(f"Model: {export_model(r, release, level)}")
+
+
 @app.command("export")
 def export_cmd(
     region: list[str] = typer.Option(..., help="Repeat for several regions."),  # noqa: B008
@@ -341,7 +354,7 @@ def export_cmd(
 
 @app.command("serve")
 def serve_cmd(host: str = "127.0.0.1", port: int = 8000) -> None:
-    """Serve the screening layer over HTTP (needs the api extra)."""
+    """Serve the screening layer and the D5 detector over HTTP (needs the api extra)."""
     import uvicorn
 
     uvicorn.run("tjale.api:app", host=host, port=port)

@@ -22,3 +22,17 @@ jobs:
         run: ruff check .
       - name: Unit tests (synthetic data only; no EGMS download)
         run: python -m pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the CPU image
+        run: docker compose -f docker/compose.yaml up -d --build
+      - name: Score a synthetic segment with and without a change
+        run: python3 scripts/smoke_api.py http://127.0.0.1:8000
+      - name: Image size and logs
+        if: always()
+        run: |
+          docker images
+          docker compose -f docker/compose.yaml logs
