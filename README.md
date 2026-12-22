@@ -35,7 +35,8 @@ cross-validation is not enough. The test period has to come after the training p
 **Not verified or not working:**
 - The official EGMS archive client is tested only against a mocked API.
 - Ingest of the official CSV schema is untested on real files.
-- The Dockerfiles have never been built.
+- The GPU Dockerfile has never been built. (The CPU image is built and tested in CI.)
+- The API has only run locally and in CI. It is not hosted anywhere.
 - All change injections are synthetic.
 - The "presumed stable" filter uses whole-release EGMS attributes (look-ahead; checked in A6).
 
@@ -55,8 +56,9 @@ cross-validation is not enough. The test period has to come after the training p
 | **D5: learned detector (PyTorch causal TCN), GPU training; robustness checks (A7)** | built and run on both regions. Spatial CV: fewer false alarms than D2. Time-forward holdout: the advantage does not survive |
 | H3′: cross-track agreement of alerts; 2-of-n confirmation rule | built and run on both regions |
 | Stenungsund 2023 retrospective (pseudo-vintage, descriptive) | done |
-| Screening layer (GeoParquet/GeoJSON), read-only FastAPI, MapLibre map (`docs/map`) | built; layer exported for both regions |
-| `tjale run-all` (every report from fetched data), CI (lint + tests on synthetic data), CPU/GPU Dockerfiles | run-all and CI built and run; Dockerfiles not yet built or tested |
+| Screening layer (GeoParquet/GeoJSON), FastAPI, MapLibre map (`docs/map`) | built; layer exported for both regions |
+| Scoring endpoint `POST /score`: runs the trained D5 detector on one segment | built; equals the benchmark pipeline on 480 real segments (largest difference 3e-7). Prototype only, see A7 |
+| `tjale run-all` (every report from fetched data), CI (lint, tests on synthetic data, Docker build), CPU/GPU Dockerfiles | run-all and CI built and run; CPU image built and smoke-tested on Linux in CI; GPU image not yet built |
 | QC thresholds sensitivity table, gap-aware baseline B3 (H2), clustering | planned |
 | Release-to-release analysis (H3), vintage-honest Stenungsund test | planned; needs the EGMS archive |
 
@@ -199,7 +201,16 @@ and whether two same-direction tracks confirm it. The rows go to
 
 - `tjale serve` serves the layer at `http://127.0.0.1:8000` (`/segments?bbox=…`,
   `/segments/{id}`, `/points/{pid}/series`, `/health`; docs at `/docs`).
-- `docker compose -f docker/compose.yaml up` serves the same from a container.
+- `POST /score` runs the trained D5 detector on one segment: a list of dates and, for each of
+  at least three points, the displacements in mm. It returns the change probability per
+  acquisition, whether the alarm threshold was crossed, and when. It needs the `dl` extra but
+  no EGMS download: the weights (134 kB per region) and their model cards are in
+  `src/tjale/dl/weights/`, written by `tjale export-model`.
+  **It is a demonstration of serving, not a monitoring service:** the detector's advantage did
+  not survive the time-forward test (A7), and every response says so.
+- `docker compose -f docker/compose.yaml up` serves the same from a container (CPU). CI builds
+  this image on Linux and checks that a synthetic segment alarms with a 40 mm/yr change and
+  stays silent without one (`python scripts/smoke_api.py` does the same against any server).
 - Open the map with `python -m http.server --directory docs/map`, or on
   [GitHub Pages](https://kamalsky-dev.github.io/tjale/map/).
 
