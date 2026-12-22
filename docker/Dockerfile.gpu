@@ -2,6 +2,9 @@
 #   docker build -f docker/Dockerfile.gpu -t tjale-gpu .
 #   docker run --gpus all -v $PWD/data:/app/data -v $PWD/reports:/app/reports tjale-gpu \
 #       d5 --region west_sweden --region north_malmbanan
+# Quick check that the container sees the GPU (no data needed):
+#   docker run --rm --gpus all -v $PWD/scripts:/app/scripts:ro --entrypoint python tjale-gpu \
+#       scripts/smoke_train.py --require-gpu
 FROM pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime
 
 WORKDIR /app
