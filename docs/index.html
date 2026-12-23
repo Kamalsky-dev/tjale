@@ -129,8 +129,15 @@
     <li>The official EGMS archive client is tested only against a mocked API.</li>
     <li>All change injections are synthetic. Real precursors may look like none of them.</li>
     <li>The "presumed stable" filter uses whole-release EGMS attributes (look-ahead, checked separately).</li>
-    <li>The GPU image has run on one laptop GPU, where it reproduced the D5 results, but not on a GPU server. The CPU image, which serves the trained detector through an API, is built and tested on Linux in CI. It is not hosted anywhere.</li>
+    <li>The API is not hosted anywhere, and the GPU image has not run on a GPU server.</li>
   </ul>
+
+  <h2>Engineering</h2>
+  <p>The trained PyTorch detector is served through a FastAPI endpoint in a Docker image that is
+    built and tested in CI on every push. A second image trains the detector on a GPU; on an
+    RTX 4060 laptop it reproduced the reported results. This is a research prototype, not a
+    monitoring service. See the
+    <a href="https://github.com/Kamalsky-dev/tjale#screening-layer-api-and-map">API and Docker instructions</a>.</p>
 
   <h2>Reproduce</h2>
   <p>One command reruns every analysis from fetched data: <code>tjale run-all</code>

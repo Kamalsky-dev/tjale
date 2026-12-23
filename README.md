@@ -32,7 +32,18 @@ Those results are reported in the same way as the ones that were.
 **The main lesson:** for learned detectors on InSAR time series, spatial block
 cross-validation is not enough. The test period has to come after the training period.
 
-**Not verified or not working:**
+## Engineering
+
+- **Reproducible:** one command (`tjale run-all`) reruns every report from the fetched data.
+- **Served model:** the trained PyTorch detector runs behind a FastAPI endpoint (`POST /score`).
+- **Containers:** a CPU image for the API, built and tested in CI on every push, and a GPU image
+  for training, which reproduced the reported D5 results on an RTX 4060 laptop.
+- **Scope:** a research prototype. It is not hosted and has not run on a server or cluster.
+
+Usage: [Screening layer, API and map](#screening-layer-api-and-map).
+
+## Not verified or not working
+
 - The official EGMS archive client is tested only against a mocked API.
 - Ingest of the official CSV schema is untested on real files.
 - The GPU image has run on one laptop GPU (Docker Desktop, WSL 2), not on a GPU server.
