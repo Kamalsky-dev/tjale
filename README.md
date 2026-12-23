@@ -35,8 +35,7 @@ cross-validation is not enough. The test period has to come after the training p
 **Not verified or not working:**
 - The official EGMS archive client is tested only against a mocked API.
 - Ingest of the official CSV schema is untested on real files.
-- The GPU image is built in CI and trains there on a CPU, but it has not yet run on a GPU.
-  (D5 itself was trained on a GPU, outside a container.)
+- The GPU image has run on one laptop GPU (Docker Desktop, WSL 2), not on a GPU server.
 - The API has only run locally and in CI. It is not hosted anywhere.
 - All change injections are synthetic.
 - The "presumed stable" filter uses whole-release EGMS attributes (look-ahead; checked in A6).
@@ -59,7 +58,7 @@ cross-validation is not enough. The test period has to come after the training p
 | Stenungsund 2023 retrospective (pseudo-vintage, descriptive) | done |
 | Screening layer (GeoParquet/GeoJSON), FastAPI, MapLibre map (`docs/map`) | built; layer exported for both regions |
 | Scoring endpoint `POST /score`: runs the trained D5 detector on one segment | built; equals the benchmark pipeline on 480 real segments (largest difference 3e-7). Prototype only, see A7 |
-| `tjale run-all` (every report from fetched data), CI (lint, tests on synthetic data, Docker build), CPU/GPU Dockerfiles | run-all and CI built and run; CPU image built and smoke-tested on Linux in CI; GPU image built in CI, not yet run on a GPU |
+| `tjale run-all` (every report from fetched data), CI (lint, tests on synthetic data, Docker build), CPU/GPU Dockerfiles | run-all and CI built and run; CPU image built and smoke-tested on Linux in CI; GPU image built in CI and run on an RTX 4060 laptop: the full D5 training in the container (PyTorch 2.5.1) reproduced every result in the [D5 report](reports/d5_detector_2020-2025.md), which came from PyTorch 2.11 on Windows |
 | QC thresholds sensitivity table, gap-aware baseline B3 (H2), clustering | planned |
 | Release-to-release analysis (H3), vintage-honest Stenungsund test | planned; needs the EGMS archive |
 
