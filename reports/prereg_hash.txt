@@ -6,3 +6,4 @@ PREREGISTRATION.md sha256 d8c196b930dd9e101705c3f277c355a8263be89ce3ba029d53c422
 PREREGISTRATION.md sha256 eb30bfb587373b7f6e8e69c82951e5692fab7c69805a1148d35df4e51a7b0ff5 amended A5 2026-12-15T16:11:58Z (before any H5 score was computed)
 PREREGISTRATION.md sha256 42fe50318e54c2a0f0509fc72c83fbb4e56d9bccd55d1832896c1c8b96d2acd6 amended A6 2026-12-17T23:24:15Z (before any H3' comparison, D5 model or pre-2024 filter)
 PREREGISTRATION.md sha256 98a47160ba236be9ca92ba2cd29f06909f3c2833b50245494c260e40078c8cd0 amended A7 2026-12-18T19:02:16Z (before any A7 model was trained or new change shape injected)
+PREREGISTRATION.md sha256 cde59b7337696be57c68f63c73427fafee80dff34ea2bb656178e2ce72bcb919 amended A8 2026-12-23T21:27:04Z (before any forecast model was fitted or scored on segment-track series)

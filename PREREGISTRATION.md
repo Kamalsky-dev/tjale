@@ -405,3 +405,107 @@ the period it shares with training (or not at all, if part 1 fails).
 
 *Implementation:* `src/tjale/dl/a7.py`, committed with this amendment. Bugs found after this
 commit are fixed and reported as implementation notes, as in A4.
+
+**A8 — 2026-12-24, before any forecast model was fitted to or scored on segment-track
+series.** Fixes the open details of H4′ (forecast within the release).
+
+*Seen before writing:*
+- S1: per-point 2025 errors of B0, B1, B2 and B2′ (median MAE 3.35–3.95 mm; B0 and B1 about
+  equal). So the simple models' rough level on 2025 is known.
+- A6 and A7: detector results on presumed-stable residual series in 2024–25. A learned model
+  that shares the test period looked far better than one trained only on earlier data.
+- Counts only, for this amendment: 7,547 segment-tracks in west_sweden and 5,138 in
+  north_malmbanan, no missing values, 41–44 acquisitions in 2025 per track in west_sweden
+  and 25–26 at Kiruna (June–October only).
+
+No learned forecaster exists, and no forecast has been scored on segment medians.
+
+*Changes from H4′ as first written:*
+- **B2 is dropped.** It needs the weather of the forecast period, which is not known in
+  advance, so it is not a forecast. S1 also found it no better than B1.
+- **"Cluster" means motion class** (below). The clustering step was never built.
+
+*Unit and data.*
+- A segment-track, as in A4, but from **all** corridor points with coherence ≥ 0.6 (the S1
+  population, at least 3 points), not only the presumed-stable ones.
+- Its series is the median over its points, after subtracting from each point its own mean
+  before 2022-10-01.
+- σ = 1.4826 × MAD of the B1 residuals before the forecast origin, at least 0.5 mm.
+
+*Forecasts.* An origin is a date. A model may use only acquisitions before it.
+- **Test:** origin 2025-01-01, every acquisition in 2025. **This is the only use of 2025.**
+- **Hindcast:** origin 2024-01-01, every acquisition in 2024. Used for every choice below.
+
+*Simple models,* fitted per segment-track on data before the origin:
+- **P:** the median of the last 5 acquisitions.
+- **B0:** straight line. **B1:** straight line + annual sinusoid.
+- **B1L:** B1 shifted by its mean residual over the last 5 acquisitions.
+
+*Learned model (TCN), one per region, trained across all its segment-tracks.*
+- **Encoder:** the D5 architecture (width 32, five residual blocks of two causal
+  convolutions, kernel 3, dilations 1–16, GELU, dropout 0.1). Input per acquisition before
+  the origin: the B1 residual / σ, an observed flag, log(1 + gap days / 12), a gap flag
+  (> 30 days), years before the origin, sin and cos of the day of year. The state at the
+  last acquisition before the origin summarises the history.
+- **Decoder:** two hidden layers of 64 units. Input per target date: that state; the B1
+  velocity and seasonal coefficients / σ; the lead time in years and as log(1 + days / 12);
+  sin and cos of the target day of year; the differences P − B1, B0 − B1 and B1L − B1 at
+  that date / σ, clipped to ±20. Output: three weights on those differences and a
+  correction g.
+- **Forecast:** B1 + σ · (Σ weight × difference + g). The last layer starts at zero, so an
+  untrained model equals B1.
+- **Training:** each sample is one segment-track and one origin, drawn uniformly from the
+  first of each month from 2022-10-01 to one month before the cutoff. Targets are the
+  acquisitions in the next 366 days **and before the cutoff**. The cutoff is 2024-01-01 for
+  the hindcast and 2025-01-01 for the test. Loss: mean absolute error in units of σ. AdamW
+  (lr 1e-3, weight decay 1e-2), batch 256; one epoch is one random origin per
+  segment-track. The forecast is the mean over 3 training seeds.
+- **Epochs:** the one of {5, 10, 20, 40, 80} with the lowest hindcast error in that region.
+  The model is then retrained with the later cutoff for that many epochs. Nothing else is
+  tuned.
+
+*Metric.* MAE (mm) per segment-track over the target year, averaged within 5 km blocks, then
+over blocks; 2,000 block-bootstrap resamples; paired differences. As in S1.
+
+*Primary comparison:* the TCN against **the simple model with the lowest hindcast error in
+that region**, on 2025.
+- Per region, the S1 rule: "negligible" if the difference is under 0.1 mm; otherwise "better"
+  if the 95% CI excludes 0; otherwise "no detectable difference".
+- "TCN better" or "simple model better" if that is the result in both regions; "no material
+  difference" if it is negligible or not detectable in both; otherwise "mixed".
+
+*Secondary: H4′ as first written.* The same rule for the TCN against B1. H4′ says that
+linear + seasonal is not beaten by a material margin, so it is "not supported" if the TCN is
+better than B1 in both regions, "supported" if in neither, otherwise "mixed".
+
+*Prediction intervals (descriptive).*
+- 90% intervals, forecast ± q·σ, for every model. q is the finite-sample 90% quantile of
+  |error| / σ in the hindcast, per region, model and lead time (0–90, 91–180, 181–270,
+  271–366 days). A lead-time bin with under 200 hindcast errors uses the quantile over all
+  bins.
+- Report coverage, mean width and the interval score on 2025. Coverage between 85% and 95%
+  is called calibrated. Errors are correlated in space and time and 2025 may differ from
+  2024, so there is no coverage guarantee.
+
+*Also descriptive.*
+- **Motion class,** from data before 2025 only, relative to the median of the same track in
+  the same 5 km block: "non-linear" if |acceleration| > 2 mm/yr² (2q from a line + quadratic
+  + sinusoid); else "trending" if |B1 velocity| > 2 mm/yr; else "stable". H4 expected gains
+  mostly in the non-linear class.
+- Errors by lead time.
+- Rolling origins: the first of each month, January–October 2025, targets in the next 90
+  days. Inputs and simple models are updated to each origin; the TCN's weights are not.
+- Each training seed on its own.
+- Kiruna without segments within 3 km of the Kirunavaara mine (as in A3).
+- A reference that is **not** a forecast: the error of a straight line fitted to each
+  segment-track's own 2025 data. It shows how much of the error is scatter that no smooth
+  forecast could remove.
+
+*Stated limits.* One release: EGMS processed 2021–2025 together, so every model benefits
+from processing that saw 2025. This tests forecasting inside a release, not across releases.
+
+*How the result will be used.* The README may recommend the learned forecaster only if the
+primary comparison says "TCN better". Whatever the outcome, both comparisons are reported.
+
+*Implementation:* `src/tjale/dl/forecast.py`, committed with this amendment. Bugs found after
+this commit are fixed and reported as implementation notes, as in A4.
