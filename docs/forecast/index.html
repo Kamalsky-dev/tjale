@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tjäle: forecasting ground motion in 2025</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  :root { color-scheme: light; --ink: #191919; --muted: #5f6368; --line: #e3e3e6; --grid: #e7e7e7;
+          --axis: #c2c2c2; --accent: #1f6fd1; --tcn: #257de0; --b1: #f47230; --past: #8d9298; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--ink);
+         font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 22px 72px; }
+  h1 { font-size: 1.8rem; line-height: 1.2; margin: 6px 0 8px; }
+  h2 { font-size: 1.25rem; margin: 40px 0 8px; }
+  p { margin: 8px 0; max-width: 72ch; }
+  a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+  .muted { color: var(--muted); } .small { font-size: .88rem; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 22px 0 10px; }
+  .seg { display: inline-flex; border: 1px solid #bfc3c8; border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; border-left: 1px solid #bfc3c8; border-radius: 0; }
+  .seg button:first-child { border-left: 0; }
+  button, select { font: inherit; font-size: .92rem; min-height: 38px; padding: 6px 12px;
+                   background: #fff; color: var(--ink); border: 1px solid #bfc3c8;
+                   border-radius: 6px; cursor: pointer; }
+  button:hover, select:hover { background: #f3f5f8; }
+  button[aria-pressed="true"] { background: #e4effd; color: #0f4a96; font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  label.check { display: inline-flex; gap: 7px; align-items: center; font-size: .92rem; min-height: 38px;
+                cursor: pointer; }
+  .grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px; }
+  #map { height: 440px; border: 1px solid var(--line); border-radius: 6px; }
+  .key { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--muted);
+         margin-top: 8px; flex-wrap: wrap; }
+  .key span { white-space: nowrap; } .ramp { width: 96px; height: 9px; border-radius: 2px;
+          background: linear-gradient(to right, #cce3fd, #84b9f3, #257de0, #1757ac, #0e3d7e); }
+  .name { font-size: 1.08rem; font-weight: 600; margin: 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .84rem; color: var(--muted);
+            margin: 8px 0 2px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; } .ln { width: 18px; height: 2px; }
+  .band { width: 18px; height: 11px; background: rgba(37,125,224,.16); }
+  #plot { position: relative; } #plot svg { display: block; width: 100%; height: auto; }
+  #plot svg:focus-visible { outline-offset: 0; }
+  .tip { position: absolute; pointer-events: none; background: #fff; border: 1px solid var(--line);
+         border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.13); padding: 7px 10px;
+         font-size: .82rem; white-space: nowrap; display: none; z-index: 2; }
+  .tip .row { display: flex; align-items: center; gap: 7px; } .tip b { font-weight: 650; }
+  .tip .when { color: var(--muted); }
+  .verdict { margin: 6px 0 0; font-size: .95rem; min-height: 3em; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; margin: 10px 0; }
+  th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--line);
+           font-variant-numeric: tabular-nums; }
+  th { font-weight: 600; color: var(--muted); font-size: .84rem; vertical-align: bottom; }
+  th:first-child, td:first-child { text-align: left; }
+  .scroll { overflow-x: auto; } details .scroll { max-height: 320px; overflow: auto; }
+  summary { cursor: pointer; color: var(--accent); font-size: .9rem; margin-top: 10px; }
+  footer { margin-top: 48px; font-size: .84rem; color: var(--muted); border-top: 1px solid var(--line);
+           padding-top: 14px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } #map { height: 300px; } }
+</style>
+</head>
+<body>
+<main>
+  <p class="small"><a href="../">← Tjäle overview</a></p>
+  <h1>Can we forecast next year's ground motion?</h1>
+  <p id="lead">Two models saw satellite measurements up to the end of 2024 and forecast all of 2025
+    for every 100 m of rail and major road in two parts of Sweden. Pick a stretch and compare the
+    forecast with what the satellite then measured.</p>
+
+  <div class="bar">
+    <div class="seg" role="group" aria-label="Region">
+      <button data-region="west_sweden" aria-pressed="true">West Sweden</button>
+      <button data-region="north_malmbanan" aria-pressed="false">Kiruna</button>
+    </div>
+    <button id="random">Random stretch</button>
+    <button id="moving">Random moving stretch</button>
+    <div class="seg" role="group" aria-label="Period shown">
+      <button data-from="2021" aria-pressed="true">Since 2021</button>
+      <button data-from="2024" aria-pressed="false">Since 2024</button>
+    </div>
+    <label class="check"><input type="checkbox" id="reveal" checked> Show 2025 measurements</label>
+  </div>
+
+  <div class="grid">
+    <section aria-label="Map">
+      <div id="map"></div>
+      <div class="key"><span>Learned model's error</span><span>0.5 mm</span><span class="ramp"></span>
+        <span>5 mm+</span></div>
+    </section>
+    <section aria-label="Forecast">
+      <p class="name" id="title">Loading…</p>
+      <label class="small muted">Satellite track <select id="track" aria-label="Satellite track"></select></label>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--past)"></i>measured, up to 2024</span>
+        <span><i class="dot" style="background:var(--ink)"></i>measured in 2025</span>
+        <span><i class="ln" style="background:var(--tcn)"></i>learned model</span>
+        <span><i class="band"></i>its 90% range</span>
+        <span><i class="ln" style="background:var(--b1)"></i>line + season</span>
+      </div>
+      <div id="plot"><div class="tip" id="tip"></div></div>
+      <p class="verdict" id="verdict" aria-live="polite"></p>
+      <details><summary>Show the 2025 numbers</summary><div class="scroll"><table id="numbers"></table></div></details>
+    </section>
+  </div>
+
+  <h2>What we found</h2>
+  <p><strong>Across the network, the learned model is not meaningfully better than a line and a
+    yearly cycle.</strong> It missed by 1.70 mm on average in West Sweden, against 1.76 mm, and by 2.47
+    against 2.50 mm at Kiruna. Before running it we had decided to call anything under 0.1 mm
+    negligible.</p>
+  <p>It did better on the few stretches that were speeding up or slowing down, by 0.2 to 0.3 mm.
+    That was a side comparison, and in West Sweden it could still be chance.</p>
+  <p>Its 90% range held 90% of the 2025 measurements in West Sweden and 95% at Kiruna, where the range
+    is a little too wide.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Average miss over 2025 (mm)</th><th>Learned model</th><th>Line + season</th><th>Repeat the last level</th><th>Scatter in 2025 itself*</th></tr></thead>
+    <tbody>
+      <tr><td><strong>West Sweden</strong>, all 7,547 series</td><td>1.70</td><td>1.76</td><td>2.74</td><td>1.26</td></tr>
+      <tr><td>&nbsp;&nbsp;stable (6,358)</td><td>1.63</td><td>1.68</td><td>2.69</td><td>1.23</td></tr>
+      <tr><td>&nbsp;&nbsp;moving steadily (1,018)</td><td>2.34</td><td>2.44</td><td>3.02</td><td>1.50</td></tr>
+      <tr><td>&nbsp;&nbsp;speeding up or slowing down (171)</td><td>2.88</td><td>3.13</td><td>3.79</td><td>1.69</td></tr>
+      <tr><td><strong>Kiruna</strong>, all 5,138 series</td><td>2.47</td><td>2.50</td><td>5.18</td><td>1.62</td></tr>
+      <tr><td>&nbsp;&nbsp;stable (4,261)</td><td>2.33</td><td>2.33</td><td>4.94</td><td>1.58</td></tr>
+      <tr><td>&nbsp;&nbsp;moving steadily (474)</td><td>3.20</td><td>3.40</td><td>6.62</td><td>1.93</td></tr>
+      <tr><td>&nbsp;&nbsp;speeding up or slowing down (403)</td><td>3.08</td><td>3.39</td><td>5.61</td><td>1.93</td></tr>
+    </tbody></table></div>
+  <p class="small muted">* Not a forecast: how far the 2025 measurements lie from a straight line drawn through
+    them afterwards. A smooth forecast can hardly do better than this.</p>
+
+  <h2>How to read this</h2>
+  <p>Displacement is along the satellite's line of sight, in millimetres. Positive means towards the
+    satellite. Each dot is the median of the measurement points on that 100 m stretch. "Stable"
+    and "moving" are judged against the surrounding 5 km, from data before 2025 only.</p>
+  <p>"Line + season" fits a straight line and a yearly cycle to each stretch on its own. The learned
+    model is a small PyTorch network trained on all stretches together. It starts from the simple
+    forecast and corrects it. The rules were
+    <a href="https://github.com/Kamalsky-dev/tjale/blob/main/PREREGISTRATION.md">written down</a>
+    before it was run.</p>
+  <p>The measurements come from one EGMS release, which was processed with 2025 already included. A real
+    forecast would face a new release each year, so this is a research test, not a warning service.</p>
+
+  <footer>EGMS © European Union, Copernicus Land Monitoring Service; segment medians computed from EGMS
+    data. Road and rail geometry © OpenStreetMap contributors (ODbL).
+    <a href="https://github.com/Kamalsky-dev/tjale/blob/main/reports/a8_forecast_2020-2025.md">Full report</a>
+    · <a href="https://github.com/Kamalsky-dev/tjale">Code</a></footer>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const DAY = 864e5, YEAR = 365.25 * DAY, T0 = Date.UTC(2021, 0, 1), START = Date.UTC(2025, 0, 1);
+const BOUNDS = { west_sweden: [[11.70, 57.95], [12.35, 58.30]], north_malmbanan: [[19.80, 67.70], [20.70, 68.00]] };
+const FIRST = { west_sweden: ["E 6#0/00135", "D21-066"], north_malmbanan: [null, null] };
+const KIND = { s: "stable", t: "moving steadily", n: "speeding up or slowing down" };
+const LABEL = { west_sweden: "West Sweden", north_malmbanan: "Kiruna" };
+const regions = {}, files = {};
+let now = null;  // { region, seg, k (track index), i (row) }
+let want = 0;    // newest request, so that slow downloads cannot overwrite a later choice
+
+const fmt = (v, n = 1) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(n);
+const when = (t) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+async function region(name) {
+  regions[name] ??= (async () => {
+    const [meta, geo] = await Promise.all([fetch(`data/${name}.json`), fetch(`../map/screening_${name}.geojson`)]
+      .map((p) => p.then((r) => { if (!r.ok) throw new Error(`${r.status} ${r.url}`); return r.json(); })));
+    const index = new Map();
+    meta.tracks.forEach((t, k) => {
+      t.time = t.dates.map((d) => Date.parse(d + "T00:00:00Z"));
+      t.segments.forEach((s, i) => { if (!index.has(s)) index.set(s, []); index.get(s).push([k, i]); });
+    });
+    const place = new Map();
+    geo.features = geo.features.filter((f) => index.has(f.properties.segment_id));
+    for (const f of geo.features) {
+      const at = index.get(f.properties.segment_id);
+      f.properties = { segment_id: f.properties.segment_id, corridor: f.properties.corridor, kind: f.properties.kind,
+        err: at.reduce((a, [k, i]) => a + meta.tracks[k].e_tcn[i], 0) / at.length };
+      place.set(f.properties.segment_id, f);
+    }
+    return { meta, geo, index, place };
+  })().catch((e) => { delete regions[name]; throw e; });
+  return regions[name];
+}
+
+async function row(t, i) {
+  files[t.file] ??= fetch(`data/${t.file}`).then((r) => { if (!r.ok) throw new Error(`${r.status} ${r.url}`); return r.arrayBuffer(); })
+    .catch((e) => { delete files[t.file]; throw e; });
+  const view = new DataView(await files[t.file]);
+  const n = t.dates.length, m = n - t.first, size = 20 + 2 * (n + m);
+  let p = i * size;
+  const f = () => { const v = view.getFloat32(p, true); p += 4; return v; };
+  const h = () => { const v = view.getInt16(p, true) / 10; p += 2; return v; };
+  const coef = [f(), f(), f(), f()], sigma = f();
+  return { coef, sigma, y: Array.from({ length: n }, h), tcn: Array.from({ length: m }, h) };
+}
+
+function nameOf(r, seg) {
+  const p = r.place.get(seg)?.properties;
+  const at = Number(seg.split("/").pop());
+  const road = p ? (p.kind === "rail" ? "Railway" : p.corridor) : seg.split("#")[0].replace("rail:rail", "Railway");
+  return `${road}, section ${Number.isFinite(at) ? at : seg}`;
+}
+
+// ---------------------------------------------------------------- choosing a stretch
+async function choose(name, seg, trackName) {
+  const ticket = ++want;
+  try {
+    const r = await region(name);
+    if (!seg || !r.index.has(seg)) return pickRandom(name, true);
+    const at = r.index.get(seg);
+    const [k, i] = at.find(([k]) => r.meta.tracks[k].track === trackName) ?? at[0];
+    const d = await row(r.meta.tracks[k], i);
+    if (ticket !== want) return;
+    now = { name, r, seg, k, i, t: r.meta.tracks[k], d };
+    document.querySelectorAll("[data-region]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.region === name));
+    $("track").replaceChildren(...at.map(([kk]) => {
+      const id = r.meta.tracks[kk].track, o = new Option(`${id} (${id[0] === "A" ? "ascending" : "descending"})`, id);
+      o.selected = kk === k; return o;
+    }));
+    $("title").textContent = `${nameOf(r, seg)}, ${LABEL[name]}`;
+    history.replaceState(null, "", "#" + new URLSearchParams({ region: name, segment: seg, track: now.t.track }));
+    draw(); mark();
+  } catch (e) {
+    if (ticket === want) { $("title").textContent = "The data could not be loaded."; $("verdict").textContent = "Check your connection and reload the page."; }
+    console.error(e);
+  }
+}
+async function pickRandom(name, moving) {
+  const r = await region(name), all = [];
+  r.meta.tracks.forEach((t, k) => t.segments.forEach((s, i) => { if ((!moving || t.cls[i] !== "s") && r.place.has(s)) all.push([s, t.track]); }));
+  const [s, t] = all[Math.floor(Math.random() * all.length)];
+  return choose(name, s, t).then(() => fly());
+}
+
+// ---------------------------------------------------------------- chart
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  parent?.append(e); return e;
+}
+function halfWidth(q, bins, sigma, t) {
+  const lead = Math.round((t - START) / DAY);
+  let b = 0; while (b < q.length - 1 && lead >= bins[b + 1]) b++;
+  return q[b] * sigma;
+}
+let points = [], from = 2021;
+function draw() {
+  const { t, d, r, i } = now, show = $("reveal").checked;
+  const [a, v, c, s] = d.coef, w = 2 * Math.PI;
+  const x0 = from === 2021 ? t.time[0] - 20 * DAY : Date.UTC(from, 0, 1), x1 = Date.UTC(2026, 0, 1);
+  const line = (ms) => { const x = (ms - T0) / YEAR; return a + v * x + c * Math.cos(w * x) + s * Math.sin(w * x); };
+  points = t.time.map((ms, j) => {
+    const f = j - t.first;
+    if (f < 0) return { ms, y: d.y[j] };
+    const h = halfWidth(r.meta.q.TCN, r.meta.lead_bins, d.sigma, ms);
+    return { ms, y: show ? d.y[j] : null, tcn: d.tcn[f], b1: line(ms), lo: d.tcn[f] - h, hi: d.tcn[f] + h };
+  });
+  const future = points.slice(t.first), measured = d.y.filter((_, j) => t.time[j] >= x0);
+  points = points.filter((p) => p.ms >= x0);
+  const first = points.length - future.length;
+  const W = Math.max(330, $("plot").clientWidth), H = Math.min(380, Math.max(290, W * .58)), L = 42, R = 12, T = 22, B = 28;
+  const ys = points.flatMap((p) => [p.lo, p.hi, p.b1]).concat(measured).filter(Number.isFinite);
+  let lo = Math.min(...ys), hi = Math.max(...ys); const pad = Math.max(1, (hi - lo) * .06); lo -= pad; hi += pad;
+  const X = (ms) => L + (ms - x0) / (x1 - x0) * (W - L - R), Y = (mm) => T + (hi - mm) / (hi - lo) * (H - T - B);
+  const step = [1, 2, 5, 10, 20, 50, 100].find((k) => (hi - lo) / k <= 7) ?? 200;
+
+  $("plot").querySelector("svg")?.remove();
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0,
+    "aria-label": `Measured displacement ${from} to 2025 with two forecasts for 2025. Use the arrow keys to read values; the 2025 numbers are in the table below.` });
+  for (let g = Math.ceil(lo / step) * step; g <= hi; g += step) {
+    el("line", { x1: L, x2: W - R, y1: Y(g), y2: Y(g), stroke: "var(--grid)" }, svg);
+    el("text", { x: L - 7, y: Y(g) + 4, "text-anchor": "end", "font-size": 11.5, fill: "var(--muted)" }, svg, fmt(g, 0));
+  }
+  el("text", { x: 2, y: 12, "font-size": 11.5, fill: "var(--muted)" }, svg, "mm towards the satellite");
+  el("line", { x1: L, x2: W - R, y1: H - B, y2: H - B, stroke: "var(--axis)" }, svg);
+  for (let y = from; y <= 2025; y++) {
+    const at = X(Math.max(x0, Date.UTC(y, 0, 1)));
+    el("line", { x1: at, x2: at, y1: H - B, y2: H - B + 5, stroke: "var(--axis)" }, svg);
+    el("text", { x: (at + X(Date.UTC(y + 1, 0, 1))) / 2, y: H - 8, "text-anchor": "middle", "font-size": 11.5, fill: "var(--muted)" }, svg, y);
+  }
+  el("line", { x1: X(START), x2: X(START), y1: T, y2: H - B, stroke: "var(--muted)", "stroke-dasharray": "6 4", "stroke-width": 1.5 }, svg);
+  el("text", { x: X(START) - 6, y: T + 9, "text-anchor": "end", "font-size": 11.5, fill: "var(--muted)" }, svg, "forecast starts");
+  const path = (k) => future.map((p, j) => `${j ? "L" : "M"}${X(p.ms).toFixed(1)},${Y(p[k]).toFixed(1)}`).join("");
+  el("path", { d: path("hi") + [...future].reverse().map((p) => `L${X(p.ms).toFixed(1)},${Y(p.lo).toFixed(1)}`).join("") + "Z", fill: "rgba(37,125,224,.16)" }, svg);
+  for (const p of points) if (p.y !== null) el("circle", { cx: X(p.ms), cy: Y(p.y), r: p.ms < START ? 2 : 2.8, fill: p.ms < START ? "var(--past)" : "var(--ink)" }, svg);
+  for (const [k, col] of [["b1", "var(--b1)"], ["tcn", "var(--tcn)"]])
+    el("path", { d: path(k), fill: "none", stroke: col, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+  const hair = el("line", { y1: T, y2: H - B, stroke: "var(--ink)", "stroke-width": 1, visibility: "hidden" }, svg);
+  $("plot").prepend(svg);
+
+  let at = -1;
+  const tip = $("tip");
+  const go = (j) => {
+    at = j; const p = points[j], x = X(p.ms);
+    hair.setAttribute("x1", x); hair.setAttribute("x2", x); hair.setAttribute("visibility", "visible");
+    const add = (col, value, label) => {
+      const q = document.createElement("div"); q.className = "row";
+      const key = document.createElement("i"); key.className = "ln"; key.style.background = col;
+      const b = document.createElement("b"); b.textContent = value;
+      const l = document.createElement("span"); l.className = "when"; l.textContent = label;
+      q.append(key, b, l); tip.append(q);
+    };
+    tip.replaceChildren(Object.assign(document.createElement("div"), { className: "when", textContent: when(p.ms) }));
+    if (p.y !== null) add(p.ms < START ? "var(--past)" : "var(--ink)", `${fmt(p.y)} mm`, "measured");
+    if (p.tcn !== undefined) { add("var(--tcn)", `${fmt(p.tcn)} mm`, `learned (${fmt(p.lo)} to ${fmt(p.hi)})`); add("var(--b1)", `${fmt(p.b1)} mm`, "line + season"); }
+    tip.style.display = "block";
+    const k = svg.clientWidth / W, room = $("plot").clientWidth - tip.offsetWidth;
+    tip.style.left = Math.max(0, Math.min(room, x * k + (x * k > room / 2 ? -tip.offsetWidth - 10 : 10))) + "px";
+    tip.style.top = (p.tcn !== undefined || Y(p.y) > H / 2 ? T : H - B - 60) * k + "px";
+  };
+  const off = () => { at = -1; tip.style.display = "none"; hair.setAttribute("visibility", "hidden"); };
+  svg.addEventListener("pointermove", (e) => {
+    const b = svg.getBoundingClientRect(), ms = x0 + ((e.clientX - b.left) / b.width * W - L) / (W - L - R) * (x1 - x0);
+    go(points.reduce((best, p, j) => Math.abs(p.ms - ms) < Math.abs(points[best].ms - ms) ? j : best, 0));
+  });
+  svg.addEventListener("pointerleave", off); svg.addEventListener("blur", off);
+  svg.addEventListener("focus", () => { if (at < 0 && svg.matches(":focus-visible")) go(first); });
+  svg.addEventListener("keydown", (e) => {
+    const m = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (m) { e.preventDefault(); go(Math.max(0, Math.min(points.length - 1, (at < 0 ? first : at) + m))); }
+    if (e.key === "Escape") off();
+  });
+
+  // words and table
+  const n = future.length, et = t.e_tcn[i], eb = t.e_b1[i];
+  const who = Math.abs(et - eb) < .05 ? "The two forecasts did about equally well" :
+    et < eb ? "The learned model was closer" : "The simple forecast was closer";
+  $("verdict").textContent = `Before 2025 this stretch was ${KIND[t.cls[i]]}. ` + (show
+    ? `${who}: on average it missed by ${fmt(Math.min(et, eb))} mm`.replace("equally well: on average it", "equally well: on average they")
+      + (Math.abs(et - eb) < .05 ? "" : `, against ${fmt(Math.max(et, eb))} mm`) + `. ${t.inside[i]} of ${n} measurements fell inside the 90% range.`
+    : "Tick “Show 2025 measurements” to see how the forecasts did.");
+  const cell = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  const tr = (tag, cells) => { const e = document.createElement("tr"); e.append(...cells.map((x) => cell(tag, x))); return e; };
+  $("numbers").replaceChildren(tr("th", ["Date", "Measured (mm)", "Learned (mm)", "90% range (mm)", "Line + season (mm)"]),
+    ...future.map((p) => tr("td", [when(p.ms), p.y === null ? "hidden" : fmt(p.y), fmt(p.tcn), `${fmt(p.lo)} to ${fmt(p.hi)}`, fmt(p.b1)])));
+}
+
+// ---------------------------------------------------------------- map
+let map = null, ready = null;
+try {
+  map = new maplibregl.Map({ container: "map", bounds: BOUNDS.west_sweden, cooperativeGestures: true,
+    style: { version: 8, sources: { osm: { type: "raster", tileSize: 256, tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+      attribution: "© OpenStreetMap contributors" } },
+      layers: [{ id: "osm", type: "raster", source: "osm", paint: { "raster-saturation": -0.9, "raster-opacity": 0.55 } }] } });
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+  ready = new Promise((ok) => map.once("style.load", ok));
+} catch (e) { $("map").textContent = "The map could not start. The buttons above still work."; console.error(e); }
+
+async function layer(name) {
+  if (!map) return;
+  const r = await region(name); await ready;
+  if (map.getSource(name)) return;
+  map.addSource(name, { type: "geojson", data: r.geo });
+  map.addLayer({ id: name, type: "line", source: name, layout: { "line-cap": "round", "line-sort-key": ["get", "err"] },
+    paint: { "line-width": ["interpolate", ["linear"], ["zoom"], 9, 3, 14, 8],
+      "line-color": ["interpolate", ["linear"], ["get", "err"], .5, "#cce3fd", 1.4, "#84b9f3", 2.5, "#257de0", 3.7, "#1757ac", 5, "#0e3d7e"] } });
+  map.addLayer({ id: name + "-hit", type: "line", source: name, paint: { "line-width": 18, "line-opacity": 0 } });
+  map.on("click", name + "-hit", (e) => choose(name, e.features[0].properties.segment_id, now?.t.track));
+  map.on("mouseenter", name + "-hit", () => map.getCanvas().style.cursor = "pointer");
+  map.on("mouseleave", name + "-hit", () => map.getCanvas().style.cursor = "");
+}
+let pin = null;
+const middle = () => { const g = now.r.place.get(now.seg)?.geometry.coordinates; return g?.[Math.floor(g.length / 2)]; };
+function mark() {
+  const at = map && middle(); if (!at) return;
+  pin ??= new maplibregl.Marker({ color: "#191919", scale: .8 });
+  pin.setLngLat(at).addTo(map);
+}
+function fly() { const at = map && middle(); if (at) map.easeTo({ center: at, zoom: Math.max(map.getZoom(), 11) }); }
+
+// ---------------------------------------------------------------- controls
+document.querySelectorAll("[data-region]").forEach((b) => b.addEventListener("click", () => {
+  const name = b.dataset.region;
+  if (map) map.fitBounds(BOUNDS[name], { padding: 20, animate: false });
+  layer(name).catch(console.error); choose(name, ...FIRST[name]);
+}));
+$("random").addEventListener("click", () => now && pickRandom(now.name, false));
+$("moving").addEventListener("click", () => now && pickRandom(now.name, true));
+$("track").addEventListener("change", (e) => choose(now.name, now.seg, e.target.value));
+$("reveal").addEventListener("change", () => now && draw());
+document.querySelectorAll("[data-from]").forEach((b) => b.addEventListener("click", () => {
+  from = Number(b.dataset.from);
+  document.querySelectorAll("[data-from]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  if (now) draw();
+}));
+let timer; new ResizeObserver(() => { clearTimeout(timer); timer = setTimeout(() => now && draw(), 120); }).observe($("plot").parentElement);
+
+const link = new URLSearchParams(location.hash.slice(1));
+const name0 = BOUNDS[link.get("region")] ? link.get("region") : "west_sweden";
+if (map && name0 !== "west_sweden") map.fitBounds(BOUNDS[name0], { padding: 20, animate: false });
+layer(name0).catch(console.error);
+choose(name0, link.get("segment") ?? FIRST[name0][0], link.get("track") ?? FIRST[name0][1]);
+</script>
+</body>
+</html>

@@ -8,7 +8,9 @@ anomalous their ground motion is in the [European Ground Motion Service](https:/
 100 km of network per year, lead time, and whether alerts survive into the next EGMS release.
 
 > **Status: in progress (December 2026).** Only what is marked *built* below exists.
-> Overview with figures and the interactive map: **https://kamalsky-dev.github.io/tjale/**
+> Overview with figures, an interactive map and
+> [forecasts you can check against 2025](https://kamalsky-dev.github.io/tjale/forecast/):
+> **https://kamalsky-dev.github.io/tjale/**
 
 ## Findings at a glance
 
@@ -26,8 +28,9 @@ Those results are reported in the same way as the ones that were.
 | Do velocity anomalies agree across tracks? | Yes, at about 10× chance. | **Works** |
 | Does a learned detector (D5, PyTorch TCN) beat the CUSUM? Spatial cross-validation (A6) | Yes on paper: 4.3 vs 88 false alarms (West Sweden), 1.1 vs 10.5 (Kiruna). | Supported, but see the next row |
 | The same detector trained only on data from before the test period (A7) | No: 114 vs 88, and 49 vs 10.5. The A6 result came from training on the same period. | **Did not hold** |
+| Can a learned model forecast the next year better than a line plus an annual sinusoid? (H4′, A8) | Not by a margin that matters. Mean error over 2025: 1.70 vs 1.76 mm (West Sweden) and 2.47 vs 2.50 mm (Kiruna). It gains 0.2–0.3 mm on the few segments with non-linear motion (descriptive). | **No material difference** (as H4′ expected) |
 | Stenungsund 2023 landslide: was the area anomalous before the failure? (H5, descriptive) | An E6 segment next to the slide ranks in the top 0.2% from mid-2022. The signal is steady settlement, not an acceleration, and the pseudo-vintage design is biased. | Suggestive only |
-| Do alerts persist from one EGMS release to the next? Lead time with true vintages? (H3, H4) | Not tested. The EGMS archive login has been broken since early December 2026, so only one release is available. | **Not done** |
+| Do alerts persist from one EGMS release to the next? Do forecasts hold against the next release? Lead time with true vintages? (H3, H4) | Not tested. The EGMS archive login has been broken since early December 2026, so only one release is available. | **Not done** |
 
 **The main lesson:** for learned detectors on InSAR time series, spatial block
 cross-validation is not enough. The test period has to come after the training period.
@@ -49,6 +52,8 @@ Usage: [Screening layer, API and map](#screening-layer-api-and-map).
 - The GPU image has run on one laptop GPU (Docker Desktop, WSL 2), not on a GPU server.
 - The API has only run locally and in CI. It is not hosted anywhere.
 - All change injections are synthetic.
+- The 2025 forecasts are tested inside one EGMS release, which was processed with 2025 already
+  included. How they would do against the next release is unknown.
 - The "presumed stable" filter uses whole-release EGMS attributes (look-ahead; checked in A6).
 
 ## Components
@@ -62,9 +67,11 @@ Usage: [Screening layer, API and map](#screening-layer-api-and-map).
 | SMHI temperature, precipitation, snow depth; freezing/thawing degree-days | built and fetched (2015–2026) |
 | Data audit: acquisition dates, winter gaps, revisit changes, points per km | built; run on both regions ([West Sweden](reports/audit_west_sweden_2020-2025_L2B.md), [Kiruna](reports/audit_north_malmbanan_2020-2025_L2B.md)) |
 | Seasonal baselines B0, B1 (+ sinusoid), B2 (+ SMHI weather), B2′ (sinusoid + weather anomalies), per point | built; S1 and confirmatory S1′ run |
-| Pre-registration of hypotheses and decision rules | written, amendments A1–A7 (`PREREGISTRATION.md`, hash log in `reports/prereg_hash.txt`) |
+| Pre-registration of hypotheses and decision rules | written, amendments A1–A8 (`PREREGISTRATION.md`, hash log in `reports/prereg_hash.txt`) |
 | Synthetic-change benchmark; detectors D1 (robust z), D2 (CUSUM), D4 (neighbour-differenced CUSUM) | built and run on both regions; H1: weather baselines do not help |
 | **D5: learned detector (PyTorch causal TCN), GPU training; robustness checks (A7)** | built and run on both regions. Spatial CV: fewer false alarms than D2. Time-forward holdout: the advantage does not survive |
+| **Forecasting (A8): four simple models and a learned one (PyTorch causal TCN encoder, MLP decoder), 90% conformal intervals** | built and run on both regions. No material gain over the line + sinusoid |
+| Interactive forecast page (`docs/forecast`): every segment-track, forecast against measured 2025 | built |
 | H3′: cross-track agreement of alerts; 2-of-n confirmation rule | built and run on both regions |
 | Stenungsund 2023 retrospective (pseudo-vintage, descriptive) | done |
 | Screening layer (GeoParquet/GeoJSON), FastAPI, MapLibre map (`docs/map`) | built; layer exported for both regions |
@@ -123,6 +130,20 @@ version was hashed before the analysis it governs; the hashes and UTC times are 
   - **What this shows:** for InSAR time series, spatial block cross-validation is not
     enough; the test must also come later in time than the training data.
   [A6 report](reports/d5_detector_2020-2025.md), [A7 report](reports/a7_d5_robustness_2020-2025.md).
+- **Forecasting 2025 (H4′, A8).** Every model saw only acquisitions from before 2025 and forecast
+  the whole year for 12,685 segment-tracks. All choices were made on a rehearsal one year
+  earlier (train before 2024, forecast 2024); 2025 was used only for the final score.
+  - **Result:** the learned model's mean error is 1.70 mm against 1.76 mm for the line +
+    sinusoid in West Sweden, and 2.47 against 2.50 mm at Kiruna. Differences under 0.1 mm were
+    declared negligible in advance. Pre-registered verdict: no material difference.
+  - **For scale:** simply repeating the last level misses by 2.7 and 5.2 mm. A line fitted to
+    each series' own 2025 data still misses by 1.3 and 1.6 mm, so much of the error is scatter.
+  - **Where the learned model helps (descriptive):** on the 574 segment-tracks with clearly
+    non-linear motion it is 0.25 mm better in West Sweden (95% CI includes 0) and 0.31 mm
+    better at Kiruna (CI excludes 0).
+  - **Uncertainty:** the learned model's 90% intervals, calibrated on 2024, held 90% of the
+    2025 measurements in West Sweden and 95% at Kiruna, where they are a little too wide.
+  [Report](reports/a8_forecast_2020-2025.md), [interactive page](https://kamalsky-dev.github.io/tjale/forecast/).
 - **Are the false alarms real motion? (H3′, cross-track agreement.)** No. On ground that
   two overlapping tracks of the same orbit direction both see, D2 false alarms on one track
   coincide with alarms on the other no more often than chance: 18% against a shuffled
@@ -143,6 +164,8 @@ version was hashed before the analysis it governs; the hashes and UTC times are 
   [Report](reports/h5_stenungsund.md).
 
 ![D5 under spatial and time-forward validation](reports/figures/a7_d5_robustness_2020-2025.png)
+
+![Forecast error over 2025 by kind of motion](reports/figures/a8_forecast_2020-2025.png)
 
 ![Stenungsund case study](reports/figures/h5_stenungsund.png)
 
@@ -192,16 +215,19 @@ because requests are spaced out and run one at a time.
 .venv\Scripts\tjale h3 --region west_sweden --region north_malmbanan         # H3' cross-track
 .venv\Scripts\tjale d5 --region west_sweden --region north_malmbanan         # D5 (PyTorch)
 .venv\Scripts\tjale a7 --region west_sweden --region north_malmbanan         # D5 robustness
+.venv\Scripts\tjale forecast --region west_sweden --region north_malmbanan   # A8 forecasts (PyTorch)
 .venv\Scripts\tjale h5                                      # Stenungsund case study
 .venv\Scripts\tjale export --region west_sweden --region north_malmbanan     # screening layer
 ```
 
 **One command:** `tjale run-all --fetch` does all of the above for both regions. Without
-`--fetch` it reruns every analysis from data already fetched, in about 25 minutes on a laptop
+`--fetch` it reruns every analysis from data already fetched, in about 30 minutes on a laptop
 with an RTX 4060 (D5 also trains on a CPU, more slowly). A few reports carry dated notes added
 by hand after they were generated; a rerun drops those notes (git keeps them). A full rerun on
 21 Dec 2026 reproduced every reported number and verdict; only GPU rounding in training
-losses and the last digit of a few bootstrap intervals differed. The post-hoc
+losses and the last digit of a few bootstrap intervals differed. A8 was added on 24 Dec and is
+not part of that check; running it twice gave the same choices and verdicts, and no reported
+number changed by more than 0.004. The post-hoc
 A7 diagnostic runs separately: `python scripts/a7_posthoc_timing.py west_sweden north_malmbanan`.
 
 ### Screening layer, API and map
@@ -268,6 +294,7 @@ given day.
 - EGMS © European Union, Copernicus Land Monitoring Service. API usage follows the official
   [copernicus-land/egms-api](https://github.com/copernicus-land/egms-api) notebook. Data
   currently comes from the EGMS Explorer's map endpoints (see above), not the product files.
+- `docs/forecast/data` holds segment medians computed from EGMS time series, with our forecasts.
 - Road and rail geometry © OpenStreetMap contributors, ODbL. The segment geometry in
   `docs/map/*.geojson` derives from it and is available under the ODbL.
 - Meteorological observations © SMHI (Swedish Meteorological and Hydrological Institute),

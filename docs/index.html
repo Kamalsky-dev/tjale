@@ -42,6 +42,7 @@
 
   <p class="links">
     <a href="map/">Interactive map →</a>
+    <a href="forecast/">Interactive forecasts for 2025 →</a>
     <a href="https://github.com/Kamalsky-dev/tjale">Code and reports on GitHub →</a>
     <a href="https://github.com/Kamalsky-dev/tjale/blob/main/PREREGISTRATION.md">Pre-registration →</a>
   </p>
@@ -79,6 +80,9 @@
           <td class="o na">See next row</td></tr>
       <tr><td>The same detector trained only on data from before the test period (A7)</td>
           <td>No: 114 vs 88, and 49 vs 10.5.</td><td class="o no">Did not hold</td></tr>
+      <tr><td>Can a learned model forecast the next year better than a line plus a yearly cycle? (H4′, A8)</td>
+          <td>Not by a margin that matters: it misses by 1.70 vs 1.76 mm in West Sweden and 2.47 vs 2.50 mm at Kiruna. <a href="forecast/">See any stretch</a>.</td>
+          <td class="o na">No material difference</td></tr>
       <tr><td>Stenungsund 2023 landslide: anomalous before the failure? (descriptive)</td>
           <td>An E6 segment next to the slide ranks in the top 0.2% from mid-2022: steady settlement, not an acceleration. The design is a biased pseudo-vintage.</td>
           <td class="o na">Suggestive only</td></tr>
@@ -99,6 +103,17 @@
       model never saw. Blue: D5 with spatial cross-validation. Orange: the same recipe trained
       only on data from before 2024. Black: CUSUM. Grey: robust z-score. Top: West Sweden;
       bottom: Kiruna.</figcaption>
+  </figure>
+
+  <h2>Forecasting 2025</h2>
+  <p>Each model saw measurements up to the end of 2024 and forecast all of 2025. On the
+    <a href="forecast/">forecast page</a> you can pick any stretch of road or rail and compare the
+    forecasts with what the satellite then measured.</p>
+  <figure>
+    <img src="figures/a8_forecast_2020-2025.png" alt="Mean forecast error over 2025 for the learned model and the line plus season model, by kind of motion, in two regions" loading="lazy">
+    <figcaption>Average error over 2025. The learned model and the simple one are nearly equal on
+      stable ground, which is most of the network. The learned model is ahead where motion is
+      non-linear, on few series.</figcaption>
   </figure>
 
   <h2>Are false alarms real motion? Cross-track agreement</h2>
@@ -128,6 +143,7 @@
   <ul>
     <li>The official EGMS archive client is tested only against a mocked API.</li>
     <li>All change injections are synthetic. Real precursors may look like none of them.</li>
+    <li>Forecasts are tested inside one EGMS release that was processed with 2025 included, not against a later release.</li>
     <li>The "presumed stable" filter uses whole-release EGMS attributes (look-ahead, checked separately).</li>
     <li>The API is not hosted anywhere, and the GPU image has not run on a GPU server.</li>
   </ul>

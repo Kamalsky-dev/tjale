@@ -1,3 +1,5 @@
 # Keep the pre-registration byte-exact so its SHA-256 matches reports/prereg_hash.txt
 PREREGISTRATION.md -text
 reports/prereg_hash.txt -text
+# Forecast page data: never touch the bytes
+docs/forecast/data/*.bin binary

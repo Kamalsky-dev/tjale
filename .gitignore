@@ -1,5 +1,6 @@
 # Data and outputs (large, re-creatable)
 data/
+!docs/forecast/data/
 mlruns/
 models/
 reports/figures/*.png
@@ -8,6 +9,7 @@ reports/figures/*.png
 !reports/figures/h3_*.png
 !reports/figures/d5_*.png
 !reports/figures/a7_*.png
+!reports/figures/a8_*.png
 
 # Secrets: never commit EGMS/CLMS tokens
 *.jwt

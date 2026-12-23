@@ -184,3 +184,53 @@ def test_own_line_error_is_zero_for_a_line():
     s.Y[s.day[s.cal] >= fc.PAD_DAY] = np.nan
     e = fc.own_line_error(s, fc.target_mask(s, fc.TEST, date(2026, 1, 1)))
     assert np.nanmax(e) < 1e-6
+
+
+def test_report_and_page_data_match_the_scored_forecasts(tmp_path, monkeypatch):
+    """The page must show what was scored: decode its files and compare."""
+    import json
+
+    from tjale import config
+    from tjale.dl import forecast_report as fr
+
+    def bend(t, rng, n):
+        q = np.zeros((n, 1))
+        q[::6] = 4.0
+        return q * t**2
+
+    s = _set(n=60, noise=1.0, curve=bend)
+    monkeypatch.setattr(fc, "build_set", lambda *a, **k: s)
+    monkeypatch.setattr(fc, "ForecastConfig", lambda: CFG)
+    monkeypatch.setattr(fr, "device_name", lambda: "cpu")
+    monkeypatch.setattr(config, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(config, "data_dir", lambda: tmp_path / "data")
+    (tmp_path / "reports" / "figures").mkdir(parents=True)
+
+    text = fr.run(["a", "b"]).read_text(encoding="utf-8")
+    dump = json.loads((tmp_path / "reports" / "a8_forecast_2020-2025.json").read_text())
+    assert f"**Verdict (A8 rule): {dump['verdict_primary']}.**" in text
+    assert (tmp_path / "reports" / "figures" / "a8_forecast_2020-2025.png").exists()
+
+    folder = tmp_path / "docs" / "forecast" / "data"
+    meta = json.loads((folder / "a.json").read_text(encoding="utf-8"))
+    z = np.load(fr.arrays_path("a", "2020-2025"))
+    for c, tr in enumerate(meta["tracks"]):
+        rows = np.flatnonzero(s.cal == c)
+        n, first = len(tr["dates"]), tr["first"]
+        assert tr["dates"][first] >= "2025-01-01" > tr["dates"][first - 1]
+        raw = (folder / tr["file"]).read_bytes()
+        size = 20 + 2 * (n + n - first)
+        assert len(raw) == size * len(rows) and tr["segments"] == s.segment[rows].tolist()
+        i = 7
+        rec = raw[i * size:(i + 1) * size]
+        a, v, k, q, sigma = np.frombuffer(rec[:20], "<f4")
+        ints = np.frombuffer(rec[20:], "<i2") / 10
+        t = s.t[c, :n]
+        b1 = a + v * t + k * np.cos(2 * np.pi * t) + q * np.sin(2 * np.pi * t)
+        row = rows[i]
+        assert np.allclose(ints[:n], s.Y[row, :n], atol=0.051)
+        assert np.allclose(ints[n:], z["f_TCN"][row, first:n], atol=0.051)
+        assert np.allclose(b1, z["f_B1"][row, :n], atol=1e-3)
+        assert sigma == pytest.approx(z["sigma"][row], rel=1e-6)
+        assert tr["e_tcn"][i] == pytest.approx(
+            np.abs(s.Y[row, first:n] - z["f_TCN"][row, first:n]).mean(), abs=0.0051)

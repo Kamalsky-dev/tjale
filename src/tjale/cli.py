@@ -325,6 +325,23 @@ def a7_cmd(
     typer.echo(f"Report: {run(region, release, level)}")
 
 
+@app.command("forecast")
+def forecast_cmd(
+    region: list[str] = typer.Option(  # noqa: B008
+        ["west_sweden", "north_malmbanan"], help="Repeat for several regions."),
+    release: str = typer.Option("2020-2025"),
+    level: str = typer.Option("L2B"),
+    report_only: bool = typer.Option(False, help="Rewrite the report from saved results."),
+) -> None:
+    """H4′ (amendment A8): forecast 2025 with simple and learned models. Needs the dl extra."""
+    from tjale.dl import forecast_report
+
+    if report_only:
+        typer.echo(f"Report: {forecast_report.write_report(release, level)}")
+    else:
+        typer.echo(f"Report: {forecast_report.run(region, release, level)}")
+
+
 @app.command("export-model")
 def export_model_cmd(
     region: list[str] = typer.Option(..., help="Repeat for several regions."),  # noqa: B008
@@ -366,7 +383,7 @@ def run_all_cmd(
         ["west_sweden", "north_malmbanan"], help="Regions to process."),
     fetch: bool = typer.Option(False, help="Also fetch network, weather and EGMS series "
                                "(about an hour per region)."),
-    d5: bool = typer.Option(True, help="Train and evaluate D5 and A7 (needs the dl extra)."),
+    d5: bool = typer.Option(True, help="Train and evaluate D5, A7 and A8 (needs the dl extra)."),
 ) -> None:
     """Reproduce every report from the fetched data with one command."""
     from tjale import h1, h3, h5, s1, screening
@@ -391,6 +408,9 @@ def run_all_cmd(
         from tjale.dl.a7_report import run as a7_run
 
         typer.echo(f"A7: {a7_run(region)}")
+        from tjale.dl.forecast_report import run as a8_run
+
+        typer.echo(f"A8: {a8_run(region)}")
     if "west_sweden" in region:
         typer.echo(f"H5: {h5.run()}")
     for r in region:
